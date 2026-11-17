@@ -67,9 +67,8 @@ class SecurityConfig(
                     // ── Public endpoints ───────────────────────────────────
                     // Auth
                     .requestMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
-                    // Teacher catalogue (read-only)
-                    .requestMatchers(HttpMethod.GET, "/api/v1/teachers").permitAll()
-                    .requestMatchers(HttpMethod.GET, "/api/v1/teachers/{id}").permitAll()
+                    // Teacher catalogue (read-only GET — write and /me/** are secured via @PreAuthorize)
+                    .requestMatchers(HttpMethod.GET, "/api/v1/teachers/**").permitAll()
                     // Subjects
                     .requestMatchers(HttpMethod.GET, "/api/v1/subjects/**").permitAll()
                     // Lessons (read-only browse)

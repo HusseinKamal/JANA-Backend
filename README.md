@@ -136,8 +136,8 @@ src/main/kotlin/com/jana/
 |---|---|---|
 | Phase 1 | Foundation (infrastructure, config, DB schema) | ✅ Done |
 | Phase 2 | Authentication (register, login, email verify, password reset) | ✅ Done |
-| Phase 3 | User profiles (student & teacher) | ⏳ Pending |
-| Phase 4 | Subjects & teacher availability | ⏳ Pending |
+| Phase 3 | User profiles (student & teacher)   | ✅ Done    |
+| Phase 4 | Subjects & teacher availability     | ✅ Done    |
 | Phase 5 | Lessons & bookings | ⏳ Pending |
 | Phase 6 | Subscriptions & payments | ⏳ Pending |
 | Phase 7 | Zoom integration | ⏳ Pending |

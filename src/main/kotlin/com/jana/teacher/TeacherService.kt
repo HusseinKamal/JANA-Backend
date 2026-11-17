@@ -1,17 +1,29 @@
 package com.jana.teacher
 
 import com.jana.auth.UserRepository
+import com.jana.common.BadRequestException
+import com.jana.common.ConflictException
 import com.jana.common.NotFoundException
+import com.jana.subject.Subject
+import com.jana.subject.SubjectRepository
+import com.jana.subject.SubjectResponse
+import com.jana.subject.SubjectStatus
+import com.jana.subject.toResponse
+import jakarta.persistence.criteria.Predicate
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.util.UUID
 
 @Service
 class TeacherService(
     private val teacherRepository: TeacherRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val subjectRepository: SubjectRepository,
+    private val teacherSubjectRepository: TeacherSubjectRepository
 ) {
 
     fun getMyProfile(userId: UUID): TeacherProfileResponse {
@@ -50,20 +62,104 @@ class TeacherService(
         return toFullResponse(profile)
     }
 
-    fun getPublicProfile(userId: UUID): TeacherSummaryResponse {
-        val profile = teacherRepository.findByUserId(userId)
+    fun getPublicProfile(teacherProfileId: UUID): TeacherPublicResponse {
+        val profile = teacherRepository.findById(teacherProfileId)
             .orElseThrow { NotFoundException("Teacher not found") }
-
-        if (profile.approvalStatus != TeacherApprovalStatus.APPROVED) {
+        if (profile.approvalStatus != TeacherApprovalStatus.APPROVED)
             throw NotFoundException("Teacher not found")
-        }
-
-        return toSummaryResponse(profile)
+        val subjects = teacherSubjectRepository.findAllByTeacherId(profile.id!!)
+            .map { it.subject.toSubjectSummary() }
+        return toPublicResponse(profile, subjects)
     }
 
-    fun listApprovedTeachers(pageable: Pageable): Page<TeacherSummaryResponse> =
-        teacherRepository.findAllByApprovalStatus(TeacherApprovalStatus.APPROVED, pageable)
-            .map { toSummaryResponse(it) }
+    fun browseTeachers(
+        subjectId: UUID?,
+        search: String?,
+        minRating: BigDecimal?,
+        pageable: Pageable
+    ): Page<TeacherSummaryResponse> {
+        val spec = buildBrowseSpec(subjectId, search, minRating)
+        return teacherRepository.findAll(spec, pageable).map { profile ->
+            val subjects = teacherSubjectRepository.findAllByTeacherId(profile.id!!)
+                .map { it.subject.toSubjectSummary() }
+            toSummaryResponse(profile, subjects)
+        }
+    }
+
+    private fun buildBrowseSpec(
+        subjectId: UUID?,
+        search: String?,
+        minRating: BigDecimal?
+    ): Specification<TeacherProfile> = Specification { root, query, cb ->
+        val predicates = mutableListOf<Predicate>()
+
+        // Always APPROVED only
+        predicates += cb.equal(
+            root.get<TeacherApprovalStatus>("approvalStatus"),
+            TeacherApprovalStatus.APPROVED
+        )
+
+        // Filter by subject via subquery on teacher_subjects
+        if (subjectId != null) {
+            val sub    = query!!.subquery(UUID::class.java)
+            val tsRoot = sub.from(TeacherSubject::class.java)
+            sub.select(tsRoot.get<TeacherProfile>("teacher").get("id"))
+            sub.where(cb.equal(
+                tsRoot.get<Subject>("subject").get<UUID>("id"), subjectId
+            ))
+            predicates += root.get<UUID>("id").`in`(sub)
+        }
+
+        // Full-text search on user.fullName
+        if (!search.isNullOrBlank()) {
+            val userJoin = root.join<TeacherProfile, com.jana.auth.User>("user")
+            predicates += cb.like(
+                cb.lower(userJoin.get("fullName")),
+                "%${search.lowercase()}%"
+            )
+        }
+
+        // Minimum rating filter
+        if (minRating != null) {
+            predicates += cb.greaterThanOrEqualTo(
+                root.get("averageRating"), minRating
+            )
+        }
+
+        cb.and(*predicates.toTypedArray())
+    }
+
+    @Transactional
+    fun addSubject(userId: UUID, subjectId: UUID): SubjectResponse {
+        val profile = teacherRepository.findByUserId(userId)
+            .orElseThrow { NotFoundException("Teacher profile not found") }
+        val subject = subjectRepository.findById(subjectId)
+            .orElseThrow { NotFoundException("Subject not found") }
+        if (subject.status == SubjectStatus.INACTIVE)
+            throw BadRequestException("Subject is not active")
+        if (teacherSubjectRepository.existsByTeacherIdAndSubjectId(profile.id!!, subjectId))
+            throw ConflictException("Teacher is already assigned to this subject")
+        teacherSubjectRepository.save(TeacherSubject(teacher = profile, subject = subject))
+        return subject.toResponse()
+    }
+
+    @Transactional
+    fun removeSubject(userId: UUID, subjectId: UUID) {
+        val profile = teacherRepository.findByUserId(userId)
+            .orElseThrow { NotFoundException("Teacher profile not found") }
+        if (!teacherSubjectRepository.existsByTeacherIdAndSubjectId(profile.id!!, subjectId))
+            throw NotFoundException("Subject not linked to this teacher")
+        teacherSubjectRepository.deleteByTeacherIdAndSubjectId(profile.id!!, subjectId)
+    }
+
+    fun getMySubjects(userId: UUID): List<SubjectResponse> {
+        val profile = teacherRepository.findByUserId(userId)
+            .orElseThrow { NotFoundException("Teacher profile not found") }
+        return teacherSubjectRepository.findAllByTeacherId(profile.id!!)
+            .map { it.subject.toResponse() }
+    }
+
+    // ── Private mapping helpers ────────────────────────────────────────────────
 
     private fun toFullResponse(profile: TeacherProfile): TeacherProfileResponse {
         val user = profile.user
@@ -83,17 +179,32 @@ class TeacherService(
         )
     }
 
-    private fun toSummaryResponse(profile: TeacherProfile): TeacherSummaryResponse {
-        val user = profile.user
-        return TeacherSummaryResponse(
-            userId          = user.id!!,
-            fullName        = user.fullName,
-            avatarUrl       = user.avatarUrl,
-            bio             = profile.bio,
-            profileImage    = profile.profileImage,
-            experienceYears = profile.experienceYears,
-            averageRating   = profile.averageRating,
-            timezone        = profile.timezone
-        )
-    }
+    private fun toSummaryResponse(
+        profile: TeacherProfile,
+        subjects: List<SubjectSummary>
+    ) = TeacherSummaryResponse(
+        id            = profile.id!!,
+        userId        = profile.user.id!!,
+        fullName      = profile.user.fullName,
+        profileImage  = profile.profileImage,
+        averageRating = profile.averageRating,
+        subjects      = subjects
+    )
+
+    private fun toPublicResponse(
+        profile: TeacherProfile,
+        subjects: List<SubjectSummary>
+    ) = TeacherPublicResponse(
+        id              = profile.id!!,
+        userId          = profile.user.id!!,
+        fullName        = profile.user.fullName,
+        bio             = profile.bio,
+        profileImage    = profile.profileImage,
+        qualifications  = profile.qualifications,
+        experienceYears = profile.experienceYears,
+        timezone        = profile.timezone,
+        averageRating   = profile.averageRating,
+        approvalStatus  = profile.approvalStatus,
+        subjects        = subjects
+    )
 }
