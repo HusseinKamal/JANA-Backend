@@ -1,0 +1,103 @@
+spring:
+  application:
+    name: jana-backend
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:jana}}
+    username: ${SPRING_DATASOURCE_USERNAME:${DB_USER:jana}}
+    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:jana_dev}}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  # ── Email / SMTP ──────────────────────────────────────────────
+  mail:
+    host:     ${MAIL_HOST:}
+    port:     ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+  # ── Multipart (file upload) ───────────────────────────────────
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 10MB
+      max-request-size: 12MB
+
+  # ── Static resources — serve uploaded files ───────────────────
+  web:
+    resources:
+      static-locations: file:${jana.upload.dir}/,classpath:/static/
+
+  jackson:
+    time-zone: UTC
+
+server:
+  port: ${SERVER_PORT:8080}
+
+# ── JANA properties ───────────────────────────────────────────────
+jana:
+  jwt:
+    secret: ${JWT_SECRET:change-this-to-a-long-random-secret-value-for-production}
+    access-token-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
+    refresh-token-ttl-days: ${JWT_REFRESH_TTL_DAYS:30}
+
+  upload:
+    dir:      ${UPLOAD_DIR:./uploads}
+    base-url: ${UPLOAD_BASE_URL:http://localhost:8080/files}
+
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model:   ${GEMINI_MODEL:gemini-2.0-flash}
+
+  zoom:
+    account-id:           ${ZOOM_ACCOUNT_ID:}
+    client-id:            ${ZOOM_CLIENT_ID:}
+    client-secret:        ${ZOOM_CLIENT_SECRET:}
+    sdk-key:              ${ZOOM_SDK_KEY:}
+    sdk-secret:           ${ZOOM_SDK_SECRET:}
+    webhook-secret-token: ${ZOOM_WEBHOOK_SECRET_TOKEN:}
+
+  fcm:
+    credentials-path: ${FCM_CREDENTIALS_PATH:src/main/resources/firebase-service-account.json}
+
+  mail:
+    from-address:    ${MAIL_FROM:noreply@jana.com}
+    from-name:       JANA
+    otp-ttl-minutes: 10
+
+# ── Actuator ─────────────────────────────────────────────────────
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# ── Springdoc / Swagger UI ────────────────────────────────────────
+springdoc:
+  swagger-ui:
+    path: /docs
+    tags-sorter: alpha
+    operations-sorter: alpha
+    try-it-out-enabled: true
+    persist-authorization: true
+  api-docs:
+    path: /v3/api-docs

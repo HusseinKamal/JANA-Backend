@@ -1,0 +1,9 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: true
+
+jana:
+  jwt:
+    access-token-ttl-minutes: 1440   # 24 hours in dev — no need to refresh constantly
