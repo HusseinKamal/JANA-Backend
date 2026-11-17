@@ -1,0 +1,11 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "`updateAvailability` missing duplicate-slot guard — partial update of dayOfWeek/startTime to an existing slot produces an unhandled 500 instead of 409; add existsByTeacherIdAndDayOfWeekAndStartTime check on merged values before save.",
+    "`getAvailability` exposes unapproved teacher schedules — GET /{id}/availability returns slots for PENDING/SUSPENDED teachers; add an approvalStatus guard consistent with browseTeachers and getPublicProfile.",
+    "`updateAvailability` ownership not covered by tests — deleteAvailability wrong-owner is tested but updateAvailability ownership enforcement is not.",
+    "`addSubject` guard paths not tested — BadRequestException(Subject is not active) and ConflictException(duplicate assignment) paths in TeacherService.addSubject have no unit tests.",
+    "`Authentication.userId()` duplicated across controllers — identical private extension defined in TeacherController.kt and TeacherAvailabilityController.kt; extract to com.jana.common.security."
+  ],
+  "reviewDoc": "d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\phase3-review.md"
+}

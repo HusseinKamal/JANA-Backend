@@ -1,0 +1,7 @@
+{
+  "task_id": "task-phase4-lessons-booking",
+  "task_description": "Phase 4: implement complete lesson lifecycle (create, browse, start, complete, cancel) and booking system (book, cancel, capacity management with pessimistic locking) for the JANA backend. Includes DB migration, Lesson and Booking JPA entities, services, REST controllers, controller extensions for Teacher and Student, and unit tests.",
+  "status": "completed",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}
