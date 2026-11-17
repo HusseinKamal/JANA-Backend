@@ -1,5 +1,7 @@
 package com.jana.config
 
+import io.jsonwebtoken.ExpiredJwtException
+import io.jsonwebtoken.JwtException
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -14,6 +16,9 @@ import org.springframework.web.filter.OncePerRequestFilter
  * Stateless JWT authentication filter.
  * Declared as @Component so Spring can inject it into SecurityConfig's constructor.
  * Never instantiated directly as a @Bean in SecurityConfig.
+ *
+ * Token parsing distinguishes between expired tokens (TOKEN_EXPIRED) and
+ * tampered / malformed tokens (TOKEN_INVALID) so clients can act accordingly.
  */
 @Component
 class JwtAuthFilter(private val jwtService: JwtService) : OncePerRequestFilter() {
@@ -35,18 +40,26 @@ class JwtAuthFilter(private val jwtService: JwtService) : OncePerRequestFilter()
 
         val token = header.substring(7)
 
-        // Token present but expired or tampered
-        if (!jwtService.isValid(token)) {
-            log.warn("Expired/invalid JWT for [${request.method}] ${request.requestURI}")
+        // Parse claims, distinguishing expiry from signature/format failures
+        val claims = try {
+            jwtService.parseClaims(token)
+        } catch (ex: ExpiredJwtException) {
+            log.warn("Expired JWT for [${request.method}] ${request.requestURI}")
             response.contentType = "application/json"
-            response.status = HttpServletResponse.SC_UNAUTHORIZED   // 401
+            response.status = HttpServletResponse.SC_UNAUTHORIZED
             response.writer.write(
                 """{"code":"TOKEN_EXPIRED","message":"Access token expired. Call POST /api/v1/auth/refresh with your refreshToken."}"""
             )
             return
+        } catch (ex: JwtException) {
+            log.warn("Invalid JWT for [${request.method}] ${request.requestURI}: ${ex.message}")
+            response.contentType = "application/json"
+            response.status = HttpServletResponse.SC_UNAUTHORIZED
+            response.writer.write(
+                """{"code":"TOKEN_INVALID","message":"Invalid or malformed access token."}"""
+            )
+            return
         }
-
-        val claims = jwtService.parseClaims(token)
 
         // Refresh token used where access token is expected
         if (claims["type"] != "access") {

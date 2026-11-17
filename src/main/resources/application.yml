@@ -56,7 +56,9 @@ server:
 # ── JANA properties ───────────────────────────────────────────────
 jana:
   jwt:
-    secret: ${JWT_SECRET:change-this-to-a-long-random-secret-value-for-production}
+    # No fallback — startup fails if JWT_SECRET is not set, which is the correct behavior.
+    # Generate a secure value with: openssl rand -base64 64
+    secret: ${JWT_SECRET}
     access-token-ttl-minutes: ${JWT_ACCESS_TTL_MINUTES:15}
     refresh-token-ttl-days: ${JWT_REFRESH_TTL_DAYS:30}
 
@@ -78,6 +80,12 @@ jana:
 
   fcm:
     credentials-path: ${FCM_CREDENTIALS_PATH:src/main/resources/firebase-service-account.json}
+
+  # ── CORS ─────────────────────────────────────────────────────────────────────
+  # In production, override this to list only your actual frontend origins.
+  cors:
+    allowed-origins:
+      - "*"
 
   mail:
     from-address:    ${MAIL_FROM:noreply@jana.com}

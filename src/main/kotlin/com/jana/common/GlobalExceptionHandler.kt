@@ -26,8 +26,9 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(ex: Exception): ResponseEntity<ApiErrorResponse> {
+        // Log full details for ops visibility; never send internal messages to API clients.
         log.error("Unexpected error: ${ex.message}", ex)
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-            .body(ApiErrorResponse("INTERNAL_ERROR", ex.message ?: "Unexpected error"))
+            .body(ApiErrorResponse("INTERNAL_ERROR", "An unexpected error occurred"))
     }
 }

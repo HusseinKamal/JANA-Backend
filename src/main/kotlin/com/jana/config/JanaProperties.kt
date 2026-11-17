@@ -42,3 +42,16 @@ data class GeminiProperties(
     val apiKey: String = "",
     val model: String = "gemini-2.0-flash"
 )
+
+/**
+ * CORS allowed origins.
+ * Override in application-prod.yml to restrict to actual frontend domains.
+ * Example:
+ *   jana.cors.allowed-origins:
+ *     - "https://app.jana.com"
+ *     - "https://teacher.jana.com"
+ */
+@ConfigurationProperties(prefix = "jana.cors")
+data class CorsProperties(
+    val allowedOrigins: List<String> = listOf("*")
+)

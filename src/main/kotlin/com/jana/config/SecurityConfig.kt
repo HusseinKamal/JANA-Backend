@@ -24,7 +24,10 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-class SecurityConfig(private val jwtAuthFilter: JwtAuthFilter) {
+class SecurityConfig(
+    private val jwtAuthFilter: JwtAuthFilter,
+    private val corsProperties: CorsProperties,
+) {
 
     @Bean
     fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
@@ -97,8 +100,9 @@ class SecurityConfig(private val jwtAuthFilter: JwtAuthFilter) {
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
         val config = CorsConfiguration().apply {
-            // Allow all origins including Android emulator (10.0.2.2) and physical devices
-            allowedOriginPatterns = listOf("*")
+            // Allowed origins are driven by jana.cors.allowed-origins in application.yml.
+            // Set to ["*"] in dev; restrict to actual frontend domains in production.
+            allowedOriginPatterns = corsProperties.allowedOrigins
             allowedMethods        = listOf("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")
             allowedHeaders        = listOf("*")
             exposedHeaders        = listOf("Authorization", "Content-Type")

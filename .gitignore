@@ -1,0 +1,10 @@
+.gradle/
+build/
+.idea/
+*.iml
+out/
+.env
+*.log
+
+# Firebase service account key — never commit credentials into the source tree
+src/main/resources/firebase-service-account.json

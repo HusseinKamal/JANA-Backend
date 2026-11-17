@@ -5,6 +5,14 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- ── Users ─────────────────────────────────────────────────────────────────────
+-- Note on column ownership (Phase 3):
+--   full_name  belongs to the base user record (platform identity / display name).
+--   student_profiles and teacher_profiles MUST NOT redeclare full_name.
+--   They may add profile-level display-name overrides under a different column name
+--   if the product requires it, but the canonical full_name lives here.
+--
+--   provider / provider_id support OAuth sign-in (Google, Apple).
+--   avatar_url stores the user's profile picture URL.
 CREATE TABLE users (
     id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     email          VARCHAR(255) NOT NULL UNIQUE,

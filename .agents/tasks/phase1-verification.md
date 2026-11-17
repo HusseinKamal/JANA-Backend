@@ -1,5 +1,20 @@
 # Phase 1 Foundation — Verification Report
 
+## Iteration 2 — Review findings resolved
+
+### Findings fixed
+
+| ID | Severity | Label | Fix applied |
+|---|---|---|---|
+| 1 | blocking | JWT secret public fallback | Removed fallback from `application.yml`; startup fails if `JWT_SECRET` is not set |
+| 2 | blocking | Raw exception message in 500 responses | `GlobalExceptionHandler.handleUnexpected` now returns a static "An unexpected error occurred" string |
+| 3 | non-blocking | CORS wildcard with credentials | Added `CorsProperties` (`jana.cors.allowed-origins`); `SecurityConfig` reads the property; default remains `["*"]` for dev |
+| 4 | non-blocking | Firebase credential file not gitignored | `src/main/resources/firebase-service-account.json` added to `.gitignore` |
+| 5 | non-blocking | isValid() conflates expired and tampered tokens | `JwtAuthFilter` now catches `ExpiredJwtException` → `TOKEN_EXPIRED` and `JwtException` → `TOKEN_INVALID` separately |
+| 6 | non-blocking | users table extends spec definition | SQL comment added to `V1__init_foundation.sql` documenting `full_name` ownership for Phase 3 |
+
+---
+
 ## Commands Run
 
 ```
@@ -12,7 +27,7 @@
 ### compileKotlin
 
 ```
-BUILD SUCCESSFUL in 1m 8s
+BUILD SUCCESSFUL in 34s
 1 actionable task: 1 executed
 ```
 
@@ -21,15 +36,60 @@ Exit code: **0** — no compilation errors.
 ### test
 
 ```
+BUILD SUCCESSFUL in 25s
+4 actionable tasks: 2 executed, 2 up-to-date
+```
+
+Exit code: **0** — no test failures (no test classes exist yet; Phase 2 will add auth tests).
+
+---
+
+## Files Changed (Iteration 2)
+
+| File | Change |
+|---|---|
+| `src/main/resources/application.yml` | Removed JWT secret fallback; added `jana.cors.allowed-origins: ["*"]` |
+| `src/main/kotlin/com/jana/common/GlobalExceptionHandler.kt` | Static "An unexpected error occurred" message in 500 handler |
+| `src/main/kotlin/com/jana/config/JanaProperties.kt` | Added `CorsProperties` with prefix `jana.cors` |
+| `src/main/kotlin/com/jana/config/SecurityConfig.kt` | Injected `CorsProperties`; `corsConfigurationSource()` now uses `corsProperties.allowedOrigins` |
+| `src/main/kotlin/com/jana/config/JwtAuthFilter.kt` | Catches `ExpiredJwtException` and `JwtException` separately |
+| `src/main/resources/db/migration/V1__init_foundation.sql` | Added comment documenting `full_name` ownership for Phase 3 |
+| `.gitignore` | Added `src/main/resources/firebase-service-account.json` |
+
+---
+
+## Iteration 1 — Original implementation
+
+### Commands Run
+
+```
+.\gradlew.bat compileKotlin --no-daemon
+.\gradlew.bat test --no-daemon
+```
+
+### Results
+
+#### compileKotlin
+
+```
+BUILD SUCCESSFUL in 1m 8s
+1 actionable task: 1 executed
+```
+
+Exit code: **0** — no compilation errors.
+
+#### test
+
+```
 BUILD SUCCESSFUL in 31s
 4 actionable tasks: 3 executed, 1 up-to-date
 ```
 
 Exit code: **0** — no test failures (no test classes exist yet; Phase 2 will add auth tests).
 
-## Files Created / Rewritten
+### Files Created / Rewritten (Iteration 1)
 
-### Deleted (old code)
+#### Deleted (old code)
 - `src/main/kotlin/com/jana/auth/` — entire directory
 - `src/main/kotlin/com/jana/billing/` — entire directory
 - `src/main/kotlin/com/jana/cohort/` — entire directory
@@ -41,7 +101,7 @@ Exit code: **0** — no test failures (no test classes exist yet; Phase 2 will a
 - `src/main/resources/db/seed/` — entire directory
 - `src/test/kotlin/com/jana/ReservationConcurrencyTest.kt`
 
-### Created / Rewritten
+#### Created / Rewritten
 
 | File | Description |
 |---|---|
@@ -69,7 +129,7 @@ Exit code: **0** — no test failures (no test classes exist yet; Phase 2 will a
 | `.env.example` | All env variables with safe defaults |
 | `README.md` | Project overview, tech stack, quick start, env vars reference, phase status |
 
-## Notes
+### Notes (Iteration 1)
 
 - Root package: `com.jana` (not `com.jana.backend`, not `com.wearverse`)
 - `ddl-auto: validate` — no entities exist in Phase 1 so Hibernate validates nothing (no-op, correct)
