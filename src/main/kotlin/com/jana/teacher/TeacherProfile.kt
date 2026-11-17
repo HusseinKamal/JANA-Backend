@@ -11,6 +11,7 @@ import jakarta.persistence.JoinColumn
 import jakarta.persistence.OneToOne
 import jakarta.persistence.Table
 import java.math.BigDecimal
+import java.util.UUID
 
 enum class TeacherApprovalStatus { PENDING, APPROVED, SUSPENDED }
 
@@ -20,6 +21,10 @@ class TeacherProfile(
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     var user: User,
+
+    // Read-only mirror of the user_id FK — lets services check ownership without loading the User entity.
+    @Column(name = "user_id", insertable = false, updatable = false)
+    val userId: UUID? = null,
 
     @Column(columnDefinition = "TEXT")
     var bio: String? = null,
