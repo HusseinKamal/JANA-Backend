@@ -1,13 +1,66 @@
 package com.jana.booking
 
+import com.jana.auth.User
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.time.Instant
 import java.util.UUID
 
-/**
- * Stub repository — FEAT-002 completes the full implementation.
- * Provides the methods LessonService needs for cascading cancellations.
- */
 interface BookingRepository : JpaRepository<Booking, UUID> {
 
+    fun findAllByStudentIdOrderByBookedAtDesc(studentId: UUID, pageable: Pageable): Page<Booking>
+
+    /** Returns true if a non-cancelled booking already exists for the given lesson and student. */
+    fun existsByLessonIdAndStudentIdAndStatusNot(
+        lessonId: UUID,
+        studentId: UUID,
+        status: BookingStatus
+    ): Boolean
+
     fun findAllByLessonIdAndStatus(lessonId: UUID, status: BookingStatus): List<Booking>
+
+    @Query(
+        value = """
+            SELECT b FROM Booking b JOIN FETCH b.lesson l
+            WHERE b.student.id = :studentId
+              AND b.status = :status
+              AND l.startAt >= :from
+            ORDER BY l.startAt ASC
+        """,
+        countQuery = """
+            SELECT COUNT(b) FROM Booking b JOIN b.lesson l
+            WHERE b.student.id = :studentId
+              AND b.status = :status
+              AND l.startAt >= :from
+        """
+    )
+    fun findUpcomingForStudent(
+        @Param("studentId") studentId: UUID,
+        @Param("from") from: Instant,
+        @Param("status") status: BookingStatus,
+        pageable: Pageable
+    ): Page<Booking>
+
+    @Query(
+        value = """
+            SELECT DISTINCT b.student FROM Booking b JOIN b.lesson l
+            WHERE l.teacher.id = :teacherProfileId
+              AND b.status = :status
+        """,
+        countQuery = """
+            SELECT COUNT(DISTINCT b.student.id) FROM Booking b JOIN b.lesson l
+            WHERE l.teacher.id = :teacherProfileId
+              AND b.status = :status
+        """
+    )
+    fun findStudentsByTeacher(
+        @Param("teacherProfileId") teacherProfileId: UUID,
+        @Param("status") status: BookingStatus,
+        pageable: Pageable
+    ): Page<User>
+
+    fun countByLessonIdAndStatus(lessonId: UUID, status: BookingStatus): Long
 }

@@ -138,7 +138,7 @@ src/main/kotlin/com/jana/
 | Phase 2 | Authentication (register, login, email verify, password reset) | ✅ Done |
 | Phase 3 | User profiles (student & teacher)   | ✅ Done    |
 | Phase 4 | Subjects & teacher availability     | ✅ Done    |
-| Phase 5 | Lessons & bookings | ⏳ Pending |
+| Phase 5 | Lessons & bookings | ✅ Done |
 | Phase 6 | Subscriptions & payments | ⏳ Pending |
 | Phase 7 | Zoom integration | ⏳ Pending |
 | Phase 8 | AI learning assistant (Gemini) | ⏳ Pending |

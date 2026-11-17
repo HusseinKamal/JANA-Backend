@@ -1,5 +1,9 @@
 package com.jana.teacher
 
+import com.jana.booking.BookingService
+import com.jana.booking.StudentSummaryResponse
+import com.jana.lesson.LessonService
+import com.jana.lesson.LessonSummaryResponse
 import com.jana.subject.SubjectResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -28,7 +32,11 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RestController
 @RequestMapping("/api/v1/teachers")
 @Tag(name = "Teachers")
-class TeacherController(private val teacherService: TeacherService) {
+class TeacherController(
+    private val teacherService: TeacherService,
+    private val lessonService: LessonService,
+    private val bookingService: BookingService
+) {
 
     @Operation(summary = "Get the authenticated teacher's full profile")
     @GetMapping("/me")
@@ -93,4 +101,34 @@ class TeacherController(private val teacherService: TeacherService) {
         teacherService.removeSubject(auth.userId(), subjectId)
         return ResponseEntity.noContent().build()
     }
+
+    @Operation(summary = "Get all lessons for the authenticated teacher (paginated)")
+    @GetMapping("/me/lessons")
+    @PreAuthorize("hasRole('TEACHER')")
+    fun getMyLessons(
+        auth: Authentication,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int
+    ): ResponseEntity<Page<LessonSummaryResponse>> =
+        ResponseEntity.ok(
+            lessonService.getMyLessons(
+                auth.userId(),
+                PageRequest.of(page, size, Sort.by("startAt").descending())
+            )
+        )
+
+    @Operation(summary = "Get all students who have confirmed bookings with the authenticated teacher")
+    @GetMapping("/me/students")
+    @PreAuthorize("hasRole('TEACHER')")
+    fun getMyStudents(
+        auth: Authentication,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int
+    ): ResponseEntity<Page<StudentSummaryResponse>> =
+        ResponseEntity.ok(
+            bookingService.getStudentsByTeacher(
+                auth.userId(),
+                PageRequest.of(page, size)
+            )
+        )
 }
