@@ -1,0 +1,365 @@
+package com.jana.auth
+
+import com.jana.common.BadRequestException
+import com.jana.common.ConflictException
+import com.jana.common.EmailService
+import com.jana.common.NotFoundException
+import com.jana.common.UnauthorizedException
+import com.jana.config.JwtProperties
+import com.jana.config.JwtService
+import com.jana.config.MailProperties
+import com.jana.student.StudentProfile
+import com.jana.student.StudentRepository
+import com.jana.teacher.TeacherApprovalStatus
+import com.jana.teacher.TeacherProfile
+import com.jana.teacher.TeacherRepository
+import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Instant
+import java.util.Base64
+import java.util.UUID
+
+@Service
+@EnableConfigurationProperties(MailProperties::class)
+class AuthService(
+    private val userRepository: UserRepository,
+    private val refreshTokenRepository: RefreshTokenRepository,
+    private val passwordResetTokenRepository: PasswordResetTokenRepository,
+    private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
+    private val studentRepository: StudentRepository,
+    private val teacherRepository: TeacherRepository,
+    private val passwordEncoder: PasswordEncoder,
+    private val jwtService: JwtService,
+    private val jwtProperties: JwtProperties,
+    private val mailProperties: MailProperties,
+    private val emailService: EmailService
+) {
+
+    @Transactional
+    fun register(request: RegisterRequest): AuthResponse {
+        if (request.role == UserRole.ADMIN) {
+            throw BadRequestException("Cannot register with ADMIN role")
+        }
+        if (userRepository.existsByEmail(request.email)) {
+            throw ConflictException("An account with this email already exists")
+        }
+
+        val user = userRepository.save(
+            User(
+                email        = request.email,
+                passwordHash = passwordEncoder.encode(request.password),
+                fullName     = request.fullName,
+                role         = request.role,
+                provider     = AuthProvider.LOCAL
+            )
+        )
+
+        // Auto-create profile on registration
+        when (request.role) {
+            UserRole.STUDENT -> studentRepository.save(StudentProfile(user = user))
+            UserRole.TEACHER -> teacherRepository.save(
+                TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING)
+            )
+            else -> Unit
+        }
+
+        sendVerificationOtp(user)
+        return issueTokens(user, isNewUser = true)
+    }
+
+    fun login(request: LoginRequest): AuthResponse {
+        val user = userRepository.findByEmail(request.email)
+            .orElseThrow { UnauthorizedException("Invalid email or password") }
+
+        if (user.status != UserStatus.ACTIVE) {
+            throw UnauthorizedException("Account is suspended or deleted")
+        }
+
+        val hash = user.passwordHash
+            ?: throw UnauthorizedException("This account uses social sign-in")
+
+        if (!passwordEncoder.matches(request.password, hash)) {
+            throw UnauthorizedException("Invalid email or password")
+        }
+
+        return issueTokens(user, isNewUser = false)
+    }
+
+    @Transactional
+    fun loginWithGoogle(request: GoogleLoginRequest): AuthResponse {
+        val (user, isNew) = findOrCreateOAuthUser(
+            provider   = AuthProvider.GOOGLE,
+            providerId = request.providerId,
+            email      = request.email,
+            fullName   = request.fullName,
+            avatarUrl  = request.avatarUrl,
+            role       = request.role
+        )
+        return issueTokens(user, isNew)
+    }
+
+    @Transactional
+    fun refresh(request: RefreshRequest): AuthResponse {
+        if (!jwtService.isValid(request.refreshToken)) {
+            throw UnauthorizedException("Invalid or expired refresh token")
+        }
+
+        val claims = jwtService.parseClaims(request.refreshToken)
+        if (claims["type"] != "refresh") {
+            throw UnauthorizedException("Not a refresh token")
+        }
+
+        val hash = hashToken(request.refreshToken)
+        val stored = refreshTokenRepository.findByTokenHash(hash)
+            .orElseThrow { UnauthorizedException("Refresh token not recognized") }
+
+        if (stored.revoked || stored.expiresAt.isBefore(Instant.now())) {
+            throw UnauthorizedException("Refresh token expired or revoked")
+        }
+
+        stored.revoked = true
+        refreshTokenRepository.save(stored)
+
+        return issueTokens(stored.user)
+    }
+
+    @Transactional
+    fun logout(refreshToken: String) {
+        val hash = hashToken(refreshToken)
+        refreshTokenRepository.findByTokenHash(hash).ifPresent {
+            it.revoked = true
+            refreshTokenRepository.save(it)
+        }
+    }
+
+    @Transactional
+    fun forgotPassword(request: ForgotPasswordRequest) {
+        // Always return success — prevents user enumeration
+        val user = userRepository.findByEmail(request.email).orElse(null) ?: return
+        if (user.provider != AuthProvider.LOCAL) return  // social users have no password
+
+        passwordResetTokenRepository.deleteAllByUserId(user.id!!)
+
+        val otp = generateOtp()
+        passwordResetTokenRepository.save(
+            PasswordResetToken(
+                user      = user,
+                otpHash   = hashOtp(otp),
+                expiresAt = Instant.now().plusSeconds(mailProperties.otpTtlMinutes * 60)
+            )
+        )
+
+        emailService.sendOtp(
+            toEmail  = user.email,
+            toName   = user.fullName,
+            otp      = otp,
+            subject  = "JANA — Reset Your Password",
+            bodyHtml = passwordResetEmailHtml(user.fullName ?: "there", otp, mailProperties.otpTtlMinutes)
+        )
+    }
+
+    @Transactional
+    fun resetPassword(request: ResetPasswordRequest): AuthResponse {
+        val user = userRepository.findByEmail(request.email)
+            .orElseThrow { BadRequestException("Invalid request") }
+
+        val token = passwordResetTokenRepository
+            .findTopByUserIdOrderByCreatedAtDesc(user.id!!)
+            .orElseThrow { BadRequestException("No reset request found for this email") }
+
+        if (token.used) throw BadRequestException("OTP already used")
+        if (token.expiresAt.isBefore(Instant.now())) throw BadRequestException("OTP expired")
+        if (token.otpHash != hashOtp(request.otp)) throw BadRequestException("Invalid OTP")
+
+        user.passwordHash = passwordEncoder.encode(request.newPassword)
+        userRepository.save(user)
+
+        token.used = true
+        passwordResetTokenRepository.save(token)
+
+        // Revoke all sessions after password reset
+        refreshTokenRepository.deleteAllByUserId(user.id!!)
+
+        return issueTokens(user)
+    }
+
+    @Transactional
+    fun verifyEmail(userId: UUID, request: VerifyEmailRequest) {
+        val user = userRepository.findById(userId)
+            .orElseThrow { NotFoundException("User not found") }
+
+        if (user.emailVerified) throw BadRequestException("Email already verified")
+
+        val token = emailVerificationTokenRepository
+            .findTopByUserIdOrderByCreatedAtDesc(user.id!!)
+            .orElseThrow { BadRequestException("No verification request found") }
+
+        if (token.used) throw BadRequestException("OTP already used")
+        if (token.expiresAt.isBefore(Instant.now())) throw BadRequestException("OTP expired")
+        if (token.otpHash != hashOtp(request.otp)) throw BadRequestException("Invalid OTP")
+
+        user.emailVerified = true
+        userRepository.save(user)
+        token.used = true
+        emailVerificationTokenRepository.save(token)
+    }
+
+    @Transactional
+    fun resendVerification(userId: UUID) {
+        val user = userRepository.findById(userId)
+            .orElseThrow { NotFoundException("User not found") }
+
+        if (user.emailVerified) throw BadRequestException("Email already verified")
+
+        emailVerificationTokenRepository.deleteAllByUserId(userId)
+        sendVerificationOtp(user)
+    }
+
+    // ─── Private helpers ──────────────────────────────────────────────────────
+
+    @Transactional
+    private fun findOrCreateOAuthUser(
+        provider: AuthProvider,
+        providerId: String,
+        email: String,
+        fullName: String?,
+        avatarUrl: String?,
+        role: UserRole
+    ): Pair<User, Boolean> {
+        if (role == UserRole.ADMIN) {
+            throw BadRequestException("Cannot register as ADMIN via social login")
+        }
+
+        // Existing by provider + providerId → update nullable fields and return
+        val byProvider = userRepository.findByProviderAndProviderId(provider, providerId)
+        if (byProvider.isPresent) {
+            val user = byProvider.get()
+            fullName?.let { if (user.fullName == null) user.fullName = it }
+            avatarUrl?.let { if (user.avatarUrl == null) user.avatarUrl = it }
+            return Pair(userRepository.save(user), false)
+        }
+
+        // Existing by email → link provider and verify email
+        val byEmail = userRepository.findByEmail(email)
+        if (byEmail.isPresent) {
+            val user = byEmail.get()
+            user.providerId    = providerId
+            user.emailVerified = true
+            fullName?.let { if (user.fullName == null) user.fullName = it }
+            avatarUrl?.let { if (user.avatarUrl == null) user.avatarUrl = it }
+            return Pair(userRepository.save(user), false)
+        }
+
+        // Brand new user → register
+        val newUser = userRepository.save(
+            User(
+                email         = email,
+                fullName      = fullName,
+                avatarUrl     = avatarUrl,
+                provider      = provider,
+                providerId    = providerId,
+                emailVerified = true,
+                role          = role
+            )
+        )
+
+        // Auto-create profile
+        when (role) {
+            UserRole.STUDENT -> studentRepository.save(StudentProfile(user = newUser))
+            UserRole.TEACHER -> teacherRepository.save(
+                TeacherProfile(user = newUser, approvalStatus = TeacherApprovalStatus.PENDING)
+            )
+            else -> Unit
+        }
+
+        return Pair(newUser, true)
+    }
+
+    private fun issueTokens(user: User, isNewUser: Boolean = false): AuthResponse {
+        val access  = jwtService.generateAccessToken(user.id!!, user.role.name)
+        val refresh = jwtService.generateRefreshToken(user.id!!)
+
+        refreshTokenRepository.save(
+            RefreshToken(
+                user      = user,
+                tokenHash = hashToken(refresh),
+                expiresAt = Instant.now().plusSeconds(jwtProperties.refreshTokenTtlDays * 24 * 60 * 60)
+            )
+        )
+
+        val profileComplete = when (user.role) {
+            UserRole.STUDENT -> studentRepository.existsByUserId(user.id!!)
+            UserRole.TEACHER -> teacherRepository.existsByUserId(user.id!!)
+            UserRole.ADMIN   -> true
+        }
+
+        return AuthResponse(
+            accessToken  = access,
+            refreshToken = refresh,
+            user         = user.toSummary(profileComplete),
+            isNewUser    = isNewUser
+        )
+    }
+
+    private fun sendVerificationOtp(user: User) {
+        emailVerificationTokenRepository.deleteAllByUserId(user.id!!)
+
+        val otp = generateOtp()
+        emailVerificationTokenRepository.save(
+            EmailVerificationToken(
+                user      = user,
+                otpHash   = hashOtp(otp),
+                expiresAt = Instant.now().plusSeconds(mailProperties.otpTtlMinutes * 60)
+            )
+        )
+
+        emailService.sendOtp(
+            toEmail  = user.email,
+            toName   = user.fullName,
+            otp      = otp,
+            subject  = "JANA — Verify Your Email",
+            bodyHtml = verificationEmailHtml(user.fullName ?: "there", otp, mailProperties.otpTtlMinutes)
+        )
+    }
+
+    private fun hashToken(token: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(token.toByteArray())
+        return Base64.getEncoder().encodeToString(digest)
+    }
+
+    private fun hashOtp(otp: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(otp.toByteArray())
+        return Base64.getEncoder().encodeToString(digest)
+    }
+
+    private fun generateOtp(): String {
+        return String.format("%06d", SecureRandom().nextInt(1_000_000))
+    }
+
+    private fun passwordResetEmailHtml(name: String, otp: String, ttlMinutes: Long) = """
+        <!DOCTYPE html><html><body style="font-family:sans-serif;max-width:480px;margin:auto">
+        <h2>Password Reset</h2>
+        <p>Hi $name,</p>
+        <p>Use the code below to reset your JANA password.
+           It expires in <strong>$ttlMinutes minutes</strong>.</p>
+        <div style="font-size:2rem;font-weight:bold;letter-spacing:8px;padding:16px;
+                    background:#f5f5f5;border-radius:8px;text-align:center">$otp</div>
+        <p>If you didn't request this, ignore this email.</p>
+        </body></html>
+    """.trimIndent()
+
+    private fun verificationEmailHtml(name: String, otp: String, ttlMinutes: Long) = """
+        <!DOCTYPE html><html><body style="font-family:sans-serif;max-width:480px;margin:auto">
+        <h2>Verify Your Email</h2>
+        <p>Hi $name,</p>
+        <p>Use the code below to verify your JANA account.
+           It expires in <strong>$ttlMinutes minutes</strong>.</p>
+        <div style="font-size:2rem;font-weight:bold;letter-spacing:8px;padding:16px;
+                    background:#f5f5f5;border-radius:8px;text-align:center">$otp</div>
+        </body></html>
+    """.trimIndent()
+}
