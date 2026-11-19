@@ -1,8 +1,10 @@
 # Phase 6 Verification
 
-## Commands Run
+## Iteration 1 — Initial Implementation
 
-### 1. Compile Kotlin
+### Commands Run
+
+#### 1. Compile Kotlin
 
 ```
 cd d:\AndroidApps\JANA\jana-backend
@@ -13,7 +15,7 @@ cd d:\AndroidApps\JANA\jana-backend
 
 ---
 
-### 2. Unit Tests (subscription, payment, booking entitlement)
+#### 2. Unit Tests (subscription, payment, booking entitlement)
 
 ```
 .\gradlew.bat test --tests "com.jana.subscription.*" --tests "com.jana.payment.*" --tests "com.jana.booking.BookingServiceTest" --tests "com.jana.booking.BookingServiceEntitlementTest" --no-daemon
@@ -29,7 +31,7 @@ Tests executed:
 
 ---
 
-### 3. Full Test Suite
+#### 3. Full Test Suite
 
 ```
 .\gradlew.bat test --no-daemon
@@ -47,7 +49,51 @@ This is a Testcontainers/Docker failure — Docker daemon is not available in th
 
 ---
 
-## Files Created / Modified
+## Iteration 2 — Review Fix (phase6-review.json)
+
+### Findings Fixed
+
+**Finding 1 — Race-condition catch ineffective**  
+Created `WebhookEventRecorder` (`@Service`) with a `@Transactional(propagation = REQUIRES_NEW)` method that uses `saveAndFlush()` and catches `DataIntegrityViolationException` within the inner transaction. Injected it into `PaymentService` and replaced the ineffective `try-catch` around the deferred `save()` with a call to `webhookEventRecorder.record(...)`. Updated `PaymentServiceTest` to mock the new dependency and correct the stub/verify counts for tests 3 and 6.
+
+**Finding 2 — No double-activation guard in `activateSubscription`**  
+Added a guard in `SubscriptionService.activateSubscription` that calls `findActiveByStudentId` and returns the existing subscription early if the student already has an active subscription for the same plan. Added `LoggerFactory` logger. Updated `SubscriptionServiceTest` test 4 to stub `findActiveByStudentId` returning an empty list so the existing test continues to exercise the happy path.
+
+### Commands Run
+
+#### 1. Compile Kotlin
+
+```
+.\gradlew.bat compileKotlin --no-daemon
+```
+
+**Result:** `BUILD SUCCESSFUL in 39s`
+
+---
+
+#### 2. Targeted Unit Tests
+
+```
+.\gradlew.bat test --tests "com.jana.payment.PaymentServiceTest" --tests "com.jana.subscription.SubscriptionServiceTest" --tests "com.jana.booking.BookingServiceEntitlementTest" --no-daemon
+```
+
+**Result:** `BUILD SUCCESSFUL in 51s` — 18 tests completed, 0 failed.
+
+---
+
+#### 3. Full Test Suite
+
+```
+.\gradlew.bat test --no-daemon
+```
+
+**Result:** `76 tests completed, 1 failed, 2 skipped`
+
+The single failure remains `AuthIntegrationTest > initializationError` (Docker not available). All unit tests pass.
+
+---
+
+## Files Created / Modified (Iteration 1)
 
 ### New Files
 - `src/main/resources/db/migration/V6__subscriptions_payments.sql`
@@ -72,7 +118,7 @@ This is a Testcontainers/Docker failure — Docker daemon is not available in th
 - `src/test/kotlin/com/jana/payment/PaymentServiceTest.kt`
 - `src/test/kotlin/com/jana/booking/BookingServiceEntitlementTest.kt`
 
-### Modified Files
+### Modified Files (Iteration 1)
 - `src/main/kotlin/com/jana/config/JanaProperties.kt` — added `PaymentProperties`
 - `src/main/resources/application.yml` — added `jana.payment` block
 - `.env.example` — added `PAYMENT_SUCCESS_URL` / `PAYMENT_FAILURE_URL`
@@ -81,3 +127,14 @@ This is a Testcontainers/Docker failure — Docker daemon is not available in th
 - `src/main/kotlin/com/jana/student/StudentController.kt` — injected `SubscriptionService`, added `GET /me/subscriptions`
 - `src/test/kotlin/com/jana/booking/BookingServiceTest.kt` — added 6th constructor param to setUp
 - `README.md` — Phase 6 marked ✅ Done
+
+## Files Created / Modified (Iteration 2 — Review Fix)
+
+### New Files
+- `src/main/kotlin/com/jana/payment/WebhookEventRecorder.kt` — REQUIRES_NEW transaction wrapper for idempotent webhook insertion
+
+### Modified Files
+- `src/main/kotlin/com/jana/payment/PaymentService.kt` — injected `WebhookEventRecorder`, replaced ineffective try-catch with `webhookEventRecorder.record(...)`
+- `src/main/kotlin/com/jana/subscription/SubscriptionService.kt` — added logger, added double-activation guard in `activateSubscription`
+- `src/test/kotlin/com/jana/payment/PaymentServiceTest.kt` — added `webhookEventRecorder` mock, updated setUp and test 3 & 6 stubs/verifications
+- `src/test/kotlin/com/jana/subscription/SubscriptionServiceTest.kt` — added `findActiveByStudentId` stub in test 4

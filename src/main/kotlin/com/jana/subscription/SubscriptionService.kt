@@ -4,6 +4,7 @@ import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.NotFoundException
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -16,6 +17,8 @@ class SubscriptionService(
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val userRepository: UserRepository
 ) {
+
+    private val log = LoggerFactory.getLogger(SubscriptionService::class.java)
 
     fun getAllActivePlans(): List<PlanResponse> =
         subscriptionPlanRepository.findAllByStatus(PlanStatus.ACTIVE)
@@ -98,6 +101,15 @@ class SubscriptionService(
             .orElseThrow { NotFoundException("User not found") }
         val plan = subscriptionPlanRepository.findById(planId)
             .orElseThrow { NotFoundException("Subscription plan not found") }
+
+        // Guard against double-activation if the webhook idempotency layer is bypassed
+        val existing = studentSubscriptionRepository
+            .findActiveByStudentId(studentId, Instant.now())
+            .firstOrNull { it.plan.id == planId }
+        if (existing != null) {
+            log.warn("activateSubscription: student $studentId already has active sub for plan $planId — skipping")
+            return existing
+        }
 
         val now = Instant.now()
         val sub = StudentSubscription(

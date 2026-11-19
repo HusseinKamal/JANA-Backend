@@ -28,6 +28,7 @@ class PaymentServiceTest {
     private lateinit var paymentProvider: PaymentProvider
     private lateinit var paymentRepository: PaymentRepository
     private lateinit var webhookEventRepository: WebhookEventRepository
+    private lateinit var webhookEventRecorder: WebhookEventRecorder
     private lateinit var subscriptionPlanRepository: SubscriptionPlanRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var subscriptionService: SubscriptionService
@@ -44,6 +45,7 @@ class PaymentServiceTest {
         paymentProvider               = mockk()
         paymentRepository             = mockk()
         webhookEventRepository        = mockk()
+        webhookEventRecorder          = mockk()
         subscriptionPlanRepository    = mockk()
         studentSubscriptionRepository = mockk()
         subscriptionService           = mockk()
@@ -57,6 +59,7 @@ class PaymentServiceTest {
             paymentProvider               = paymentProvider,
             paymentRepository             = paymentRepository,
             webhookEventRepository        = webhookEventRepository,
+            webhookEventRecorder          = webhookEventRecorder,
             subscriptionPlanRepository    = subscriptionPlanRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
             subscriptionService           = subscriptionService,
@@ -153,6 +156,8 @@ class PaymentServiceTest {
 
         every { paymentProvider.verifyAndParseWebhook(any(), any()) }         returns parsed
         every { webhookEventRepository.existsByProviderAndEventId("MOCK", eventId) } returns false
+        every { webhookEventRecorder.record("MOCK", eventId, "payment.success") } returns
+            WebhookEvent(provider = "MOCK", eventId = eventId, eventType = "payment.success")
         every { webhookEventRepository.save(any()) }                           answers { firstArg() }
         every { paymentRepository.findByProviderTransactionId(txnId) }        returns Optional.of(payment)
         every { paymentRepository.save(any()) }                               answers { firstArg() }
@@ -161,8 +166,9 @@ class PaymentServiceTest {
         paymentService.handleWebhook("MOCK", "{}", emptyMap())
 
         verify { payment.status = PaymentStatus.PAID }
-        // webhookEventRepository.save called twice: once to record (processed=false), once to mark processed
-        verify(exactly = 2) { webhookEventRepository.save(any()) }
+        verify(exactly = 1) { webhookEventRecorder.record("MOCK", eventId, "payment.success") }
+        // webhookEventRepository.save called once: to mark the event processed
+        verify(exactly = 1) { webhookEventRepository.save(any()) }
     }
 
     // ─── Test 4: handleWebhook duplicate eventId is idempotent ───────────────
@@ -212,13 +218,16 @@ class PaymentServiceTest {
 
         every { paymentProvider.verifyAndParseWebhook(any(), any()) }             returns parsed
         every { webhookEventRepository.existsByProviderAndEventId("MOCK", eventId) } returns false
+        every { webhookEventRecorder.record("MOCK", eventId, "payment.success") } returns
+            WebhookEvent(provider = "MOCK", eventId = eventId, eventType = "payment.success")
         every { webhookEventRepository.save(any()) }                              answers { firstArg() }
         every { paymentRepository.findByProviderTransactionId("TXN-UNKNOWN") }   returns Optional.empty()
 
         paymentService.handleWebhook("MOCK", "{}", emptyMap())
 
-        // No exception, and webhookEventRepository.save called twice
-        verify(exactly = 2) { webhookEventRepository.save(any()) }
+        // No exception; recorder called once, webhookEventRepository.save called once (processed update)
+        verify(exactly = 1) { webhookEventRecorder.record(any(), any(), any()) }
+        verify(exactly = 1) { webhookEventRepository.save(any()) }
     }
 
     // ─── Test 7: getPayment wrong user throws ForbiddenException ─────────────

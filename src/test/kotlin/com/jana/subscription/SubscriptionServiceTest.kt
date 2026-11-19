@@ -117,6 +117,7 @@ class SubscriptionServiceTest {
 
         every { userRepository.findById(studentId) } returns Optional.of(student)
         every { subscriptionPlanRepository.findById(planId) } returns Optional.of(plan)
+        every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) } returns emptyList()
         every { studentSubscriptionRepository.save(capture(subSlot)) } answers { firstArg() }
 
         val before = Instant.now()

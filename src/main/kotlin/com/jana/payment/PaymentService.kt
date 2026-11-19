@@ -9,7 +9,6 @@ import com.jana.subscription.SubscriptionPlanRepository
 import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.subscription.SubscriptionService
 import org.slf4j.LoggerFactory
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -20,6 +19,7 @@ class PaymentService(
     private val paymentProvider: PaymentProvider,
     private val paymentRepository: PaymentRepository,
     private val webhookEventRepository: WebhookEventRepository,
+    private val webhookEventRecorder: WebhookEventRecorder,
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val subscriptionService: SubscriptionService,
@@ -109,20 +109,11 @@ class PaymentService(
             return
         }
 
-        // Save event record BEFORE processing (the unique constraint prevents duplicate processing)
-        val webhookEvent = try {
-            webhookEventRepository.save(
-                WebhookEvent(
-                    provider  = providerName,
-                    eventId   = parsed.eventId,
-                    eventType = parsed.eventType,
-                    processed = false
-                )
-            )
-        } catch (e: DataIntegrityViolationException) {
-            log.info("Race condition: duplicate webhook event: provider=$providerName eventId=${parsed.eventId}")
-            return
-        }
+        // Insert the event record in an isolated REQUIRES_NEW transaction so that the
+        // unique-constraint violation on (provider, event_id) is caught immediately
+        // rather than being deferred to commit time (where it would escape the try-catch).
+        val webhookEvent = webhookEventRecorder.record(providerName, parsed.eventId, parsed.eventType)
+            ?: return  // null means a duplicate race; return quietly
 
         // Find payment by providerTransactionId
         val payment = paymentRepository.findByProviderTransactionId(parsed.providerTransactionId)
