@@ -46,6 +46,9 @@ class TeacherProfile(
     var approvalStatus: TeacherApprovalStatus = TeacherApprovalStatus.PENDING,
 
     @Column(name = "average_rating", precision = 3, scale = 2)
-    var averageRating: BigDecimal? = null
+    var averageRating: BigDecimal? = null,
+
+    @Column(name = "revenue_share_pct", nullable = false)
+    var revenueSharePct: Int = 92
     // NO fullName field — lives on users.full_name per V1 comment
 ) : BaseEntity()

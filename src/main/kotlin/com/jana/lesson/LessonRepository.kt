@@ -90,4 +90,10 @@ interface LessonRepository : JpaRepository<Lesson, UUID> {
         @Param("windowStart") windowStart: Instant,
         @Param("windowEnd") windowEnd: Instant
     ): List<Lesson>
+
+    fun findAllByTeacherIdAndStatusOrderByEndAtDesc(
+        teacherId: UUID,
+        status: LessonStatus,
+        pageable: Pageable
+    ): Page<Lesson>
 }

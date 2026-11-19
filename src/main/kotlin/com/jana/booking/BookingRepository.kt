@@ -81,4 +81,14 @@ interface BookingRepository : JpaRepository<Booking, UUID> {
         @Param("lessonId") lessonId: UUID,
         @Param("status") status: BookingStatus
     ): List<UUID>
+
+    /**
+     * Counts bookings for a lesson where payment has been made and the booking is not in [status].
+     * Used for earnings calculations — counts only paid, non-cancelled bookings.
+     */
+    fun countByLessonIdAndPaymentStatusAndStatusNot(
+        lessonId: UUID,
+        paymentStatus: PaymentStatus,
+        status: BookingStatus
+    ): Long
 }

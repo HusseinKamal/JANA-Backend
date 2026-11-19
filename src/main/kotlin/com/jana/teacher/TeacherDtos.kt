@@ -25,7 +25,8 @@ data class TeacherProfileResponse(
     val timezone: String,
     val approvalStatus: TeacherApprovalStatus,
     val averageRating: BigDecimal?,
-    val emailVerified: Boolean
+    val emailVerified: Boolean,
+    val revenueSharePct: Int
 )
 
 data class UpdateTeacherProfileRequest(

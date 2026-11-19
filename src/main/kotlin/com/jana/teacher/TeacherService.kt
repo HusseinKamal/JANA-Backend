@@ -190,7 +190,8 @@ class TeacherService(
             timezone        = profile.timezone,
             approvalStatus  = profile.approvalStatus,
             averageRating   = profile.averageRating,
-            emailVerified   = user.emailVerified
+            emailVerified   = user.emailVerified,
+            revenueSharePct = profile.revenueSharePct
         )
     }
 
