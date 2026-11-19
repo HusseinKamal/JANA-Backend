@@ -6,7 +6,7 @@ CREATE TABLE zoom_meetings (
     zoom_meeting_id     VARCHAR(50) NOT NULL UNIQUE,
     meeting_status      VARCHAR(20) NOT NULL DEFAULT 'WAITING'
                                     CHECK (meeting_status IN ('WAITING', 'STARTED', 'ENDED', 'CANCELLED')),
-    start_url_encrypted TEXT,
+    start_url_encrypted TEXT        NOT NULL,
     join_url            TEXT        NOT NULL,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()

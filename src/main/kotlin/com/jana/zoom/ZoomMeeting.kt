@@ -28,8 +28,8 @@ class ZoomMeeting(
     @Column(name = "meeting_status", nullable = false)
     var meetingStatus: ZoomMeetingStatus = ZoomMeetingStatus.WAITING,
 
-    @Column(name = "start_url_encrypted", columnDefinition = "TEXT")
-    var startUrlEncrypted: String? = null,
+    @Column(name = "start_url_encrypted", nullable = false, columnDefinition = "TEXT")
+    var startUrlEncrypted: String,
 
     @Column(name = "join_url", nullable = false, columnDefinition = "TEXT")
     var joinUrl: String

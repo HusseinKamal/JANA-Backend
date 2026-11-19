@@ -93,9 +93,7 @@ class ZoomMeetingServiceImpl(
         val meeting = zoomMeetingRepository.findByLessonId(lessonId)
             .orElseThrow { NotFoundException("Zoom meeting not found for this lesson") }
 
-        val decryptedStartUrl = zoomEncryptionService.decrypt(
-            meeting.startUrlEncrypted ?: throw NotFoundException("No start URL available for this meeting")
-        )
+        val decryptedStartUrl = zoomEncryptionService.decrypt(meeting.startUrlEncrypted)
         val meetingNumber = meeting.zoomMeetingId.toLong()
 
         return TeacherZoomCredentials(

@@ -63,7 +63,7 @@ class ZoomClient(private val props: ZoomProperties) {
         val request = HttpRequest.newBuilder()
             .uri(URI.create("https://zoom.us/oauth/token?grant_type=account_credentials&account_id=${props.accountId}"))
             .header("Authorization", "Basic $credentials")
-            .header("Content-Type", "application/json")
+            .header("Content-Type", "application/x-www-form-urlencoded")
             .POST(HttpRequest.BodyPublishers.noBody())
             .timeout(Duration.ofSeconds(15))
             .build()

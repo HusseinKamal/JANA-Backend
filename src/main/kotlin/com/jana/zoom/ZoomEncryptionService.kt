@@ -1,6 +1,5 @@
 package com.jana.zoom
 
-import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import java.security.MessageDigest
@@ -21,14 +20,13 @@ class ZoomEncryptionService(
     @Value("\${jana.encryption-key:}") private val rawKey: String
 ) {
 
-    private val log = LoggerFactory.getLogger(ZoomEncryptionService::class.java)
-
     private val secretKey: SecretKeySpec by lazy {
-        val effective = rawKey.ifBlank {
-            log.warn("jana.encryption-key is not configured; using insecure default key. Set JANA_ENCRYPTION_KEY in production.")
-            "default-dev-key-change-in-production"
+        if (rawKey.isBlank()) {
+            throw IllegalStateException(
+                "jana.encryption-key is not configured; set JANA_ENCRYPTION_KEY in production"
+            )
         }
-        val digest = MessageDigest.getInstance("SHA-256").digest(effective.toByteArray(Charsets.UTF_8))
+        val digest = MessageDigest.getInstance("SHA-256").digest(rawKey.toByteArray(Charsets.UTF_8))
         SecretKeySpec(digest, "AES")
     }
 
