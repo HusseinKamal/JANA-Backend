@@ -76,6 +76,7 @@ data class TeacherPublicResponse(
     val experienceYears: Int?,
     val timezone: String,
     val averageRating: BigDecimal?,
+    val reviewCount: Int?,
     val approvalStatus: TeacherApprovalStatus,
     val subjects: List<SubjectSummary>
 )

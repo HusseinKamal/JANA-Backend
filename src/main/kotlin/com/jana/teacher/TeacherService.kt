@@ -4,6 +4,7 @@ import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.NotFoundException
+import com.jana.review.ReviewRepository
 import com.jana.subject.Subject
 import com.jana.subject.SubjectRepository
 import com.jana.subject.SubjectResponse
@@ -16,6 +17,7 @@ import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 
 @Service
@@ -23,7 +25,8 @@ class TeacherService(
     private val teacherRepository: TeacherRepository,
     private val userRepository: UserRepository,
     private val subjectRepository: SubjectRepository,
-    private val teacherSubjectRepository: TeacherSubjectRepository
+    private val teacherSubjectRepository: TeacherSubjectRepository,
+    private val reviewRepository: ReviewRepository
 ) {
 
     fun getMyProfile(userId: UUID): TeacherProfileResponse {
@@ -69,7 +72,8 @@ class TeacherService(
             throw NotFoundException("Teacher not found")
         val subjects = teacherSubjectRepository.findAllByTeacherId(profile.id!!)
             .map { it.subject.toSubjectSummary() }
-        return toPublicResponse(profile, subjects)
+        val reviewCount = reviewRepository.countByTeacherProfileId(profile.id!!).toInt()
+        return toPublicResponse(profile, subjects, reviewCount)
     }
 
     fun browseTeachers(
@@ -159,6 +163,17 @@ class TeacherService(
             .map { it.subject.toResponse() }
     }
 
+    @Transactional
+    fun recalculateAverageRating(teacherProfileId: UUID) {
+        val profile = teacherRepository.findById(teacherProfileId)
+            .orElseThrow { NotFoundException("Teacher not found") }
+        val avg = reviewRepository.avgRatingByTeacher(teacherProfileId)
+        profile.averageRating = avg?.let {
+            BigDecimal(it).setScale(2, RoundingMode.HALF_UP)
+        }
+        teacherRepository.save(profile)
+    }
+
     // ── Private mapping helpers ────────────────────────────────────────────────
 
     private fun toFullResponse(profile: TeacherProfile): TeacherProfileResponse {
@@ -193,7 +208,8 @@ class TeacherService(
 
     private fun toPublicResponse(
         profile: TeacherProfile,
-        subjects: List<SubjectSummary>
+        subjects: List<SubjectSummary>,
+        reviewCount: Int? = null
     ) = TeacherPublicResponse(
         id              = profile.id!!,
         userId          = profile.user.id!!,
@@ -204,6 +220,7 @@ class TeacherService(
         experienceYears = profile.experienceYears,
         timezone        = profile.timezone,
         averageRating   = profile.averageRating,
+        reviewCount     = reviewCount,
         approvalStatus  = profile.approvalStatus,
         subjects        = subjects
     )
