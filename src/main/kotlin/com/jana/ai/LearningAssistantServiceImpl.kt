@@ -11,6 +11,7 @@ import com.jana.lesson.LessonRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.subscription.StudentSubscriptionRepository
+import com.jana.upload.LessonMaterialService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -26,7 +27,8 @@ class LearningAssistantServiceImpl(
     private val studentRepository: StudentRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val geminiClient: GeminiClient,
-    private val aiProperties: AiProperties
+    private val aiProperties: AiProperties,
+    private val lessonMaterialService: LessonMaterialService
 ) : LearningAssistantService {
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -288,14 +290,24 @@ class LearningAssistantServiceImpl(
     }
 
     private fun buildSystemPrompt(profile: StudentProfile, lesson: Lesson?): String {
-        val lessonSection = if (lesson != null) """
+        val lessonSection = if (lesson != null) {
+            val materialLines = try {
+                lessonMaterialService.getMaterialsForAiContext(lesson.id!!)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val materialsBlock = if (materialLines.isNotEmpty()) {
+                "\n\nAvailable Lesson Materials:\n${materialLines.joinToString("\n")}\n(Students may ask about these materials by name)"
+            } else ""
+
+            """
 
 Lesson Context:
 - Subject: ${lesson.subject.name}
 - Title: ${lesson.title}
 - Description: ${lesson.description ?: ""}
-- Teacher: ${lesson.teacher.user.fullName ?: ""}"""
-        else ""
+- Teacher: ${lesson.teacher.user.fullName ?: ""}$materialsBlock"""
+        } else ""
 
         return """You are JANA AI, a personalized learning assistant on the JANA live learning platform.
 

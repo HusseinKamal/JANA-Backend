@@ -213,6 +213,8 @@ Flyway runs automatically on startup. Migrations are in `src/main/resources/db/m
 | V9 | In-app notifications |
 | V10 | Performance indexes (composite and partial) |
 | V11 | Reviews — one review per completed lesson per student |
+| V12 | Reviews FK cascade fix — restrict lesson/user deletion when reviews exist |
+| V13 | Lesson materials — uploaded teaching resources attached to a lesson |
 
 ---
 
@@ -277,3 +279,4 @@ The `LoginRateLimiter` component is **in-memory only**. It tracks failed login a
 | Phase 8 | Notifications (FCM push, events, scheduled reminders) | ✅ Done |
 | Phase 9 | Production Readiness (indexes, hardening, deployment docs) | ✅ Done |
 | Phase 10 | Reviews (student review submission, teacher rating recalculation, admin moderation) | ✅ Done |
+| Phase 11 | Upload & Lesson Materials (file storage, materials management, AI context integration) | ✅ Done |

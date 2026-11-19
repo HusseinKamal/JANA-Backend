@@ -12,6 +12,7 @@ import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.subscription.StudentSubscription
 import com.jana.subscription.StudentSubscriptionRepository
+import com.jana.upload.LessonMaterialService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -35,6 +36,7 @@ class LearningAssistantServiceImplTest {
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var geminiClient: GeminiClient
     private lateinit var aiProperties: AiProperties
+    private lateinit var lessonMaterialService: LessonMaterialService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var service: LearningAssistantServiceImpl
@@ -55,6 +57,7 @@ class LearningAssistantServiceImplTest {
         studentSubscriptionRepository = mockk()
         geminiClient                  = mockk()
         aiProperties                  = buildAiProperties()
+        lessonMaterialService         = mockk()
 
         service = LearningAssistantServiceImpl(
             aiConversationRepository      = aiConversationRepository,
@@ -64,7 +67,8 @@ class LearningAssistantServiceImplTest {
             studentRepository             = studentRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
             geminiClient                  = geminiClient,
-            aiProperties                  = aiProperties
+            aiProperties                  = aiProperties,
+            lessonMaterialService         = lessonMaterialService
         )
     }
 
@@ -350,6 +354,7 @@ class LearningAssistantServiceImplTest {
         every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) } returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) } returns emptyList()
         every { studentRepository.findByUserId(studentId) } returns Optional.of(profile)
+        every { lessonMaterialService.getMaterialsForAiContext(lessonId) } returns emptyList()
         every { geminiClient.chatWithUsage(any(), any()) }   returns GeminiClient.GeminiResponse("Summary...", 50)
         every { aiConversationRepository.save(any()) }       returns conversation
         every { aiMessageRepository.save(match { it.role == MessageRole.USER }) }      returns userMsg
@@ -394,6 +399,7 @@ class LearningAssistantServiceImplTest {
         every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) } returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) } returns emptyList()
         every { studentRepository.findByUserId(studentId) } returns Optional.of(profile)
+        every { lessonMaterialService.getMaterialsForAiContext(lessonId) } returns emptyList()
         every { geminiClient.chatWithUsage(any(), any()) }   returns GeminiClient.GeminiResponse("Q1: ...", 60)
         every { aiConversationRepository.save(any()) }       returns savedConversation
         every { aiMessageRepository.save(match { it.role == MessageRole.USER }) }      returns userMsg
