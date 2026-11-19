@@ -61,3 +61,11 @@ data class PaymentProperties(
     val successUrl: String = "http://localhost:8080/api/v1/payments/mock-callback",
     val failureUrl: String  = "http://localhost:8080/api/v1/payments/failed"
 )
+
+@ConfigurationProperties(prefix = "jana.ai")
+data class AiProperties(
+    val freeDailyLimit: Int = 20,
+    val subscribedDailyLimit: Int = 100,
+    val maxMessageLength: Int = 4000,
+    val maxContextMessages: Int = 20
+)

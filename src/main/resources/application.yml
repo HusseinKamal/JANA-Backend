@@ -70,6 +70,12 @@ jana:
     api-key: ${GEMINI_API_KEY:}
     model:   ${GEMINI_MODEL:gemini-2.0-flash}
 
+  ai:
+    free-daily-limit: ${AI_FREE_DAILY_LIMIT:20}
+    subscribed-daily-limit: ${AI_SUBSCRIBED_DAILY_LIMIT:100}
+    max-message-length: 4000
+    max-context-messages: 20
+
   zoom:
     account-id:           ${ZOOM_ACCOUNT_ID:}
     client-id:            ${ZOOM_CLIENT_ID:}
