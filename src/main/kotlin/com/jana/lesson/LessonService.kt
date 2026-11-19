@@ -13,6 +13,9 @@ import com.jana.teacher.TeacherAvailabilityExceptionRepository
 import com.jana.teacher.TeacherAvailabilityRepository
 import com.jana.teacher.TeacherRepository
 import com.jana.teacher.TeacherSubjectRepository
+import com.jana.zoom.ZoomMeetingRepository
+import com.jana.zoom.ZoomMeetingService
+import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
@@ -30,8 +33,12 @@ class LessonService(
     private val availabilityRepository: TeacherAvailabilityRepository,
     private val exceptionRepository: TeacherAvailabilityExceptionRepository,
     private val teacherSubjectRepository: TeacherSubjectRepository,
-    private val bookingRepository: BookingRepository
+    private val bookingRepository: BookingRepository,
+    private val zoomMeetingService: ZoomMeetingService,
+    private val zoomMeetingRepository: ZoomMeetingRepository
 ) {
+
+    private val log = LoggerFactory.getLogger(LessonService::class.java)
 
     @Transactional
     fun createLesson(userId: UUID, req: CreateLessonRequest): LessonResponse {
@@ -80,14 +87,25 @@ class LessonService(
                 status     = LessonStatus.SCHEDULED
             )
         )
-        return lesson.toResponse()
+
+        // Non-fatal: Zoom meeting creation failure must not roll back the lesson save.
+        // createMeetingForLesson is intentionally NOT @Transactional — the HTTP call
+        // happens before any DB write, so a failure before the save leaves nothing to undo.
+        try {
+            zoomMeetingService.createMeetingForLesson(lesson)
+        } catch (e: Exception) {
+            log.warn("Failed to create Zoom meeting for lesson ${lesson.id}: ${e.message}")
+        }
+
+        return lesson.toResponse(zoomMeetingRepository.findByLessonId(lesson.id!!).orElse(null))
     }
 
     @Transactional(readOnly = true)
-    fun getLesson(id: UUID): LessonResponse =
-        lessonRepository.findById(id)
+    fun getLesson(id: UUID): LessonResponse {
+        val lesson = lessonRepository.findById(id)
             .orElseThrow { NotFoundException("Lesson not found") }
-            .toResponse()
+        return lesson.toResponse(zoomMeetingRepository.findByLessonId(id).orElse(null))
+    }
 
     @Transactional(readOnly = true)
     fun browseScheduledLessons(
@@ -144,7 +162,8 @@ class LessonService(
             lesson.endAt   = newEndAt
         }
 
-        return lessonRepository.save(lesson).toResponse()
+        val saved = lessonRepository.save(lesson)
+        return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
     @Transactional
@@ -165,7 +184,8 @@ class LessonService(
         if (lesson.status != LessonStatus.SCHEDULED)
             throw BadRequestException("Lesson is not in SCHEDULED state")
         lesson.status = LessonStatus.LIVE
-        return lessonRepository.save(lesson).toResponse()
+        val saved = lessonRepository.save(lesson)
+        return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
     @Transactional
@@ -176,7 +196,8 @@ class LessonService(
         if (lesson.status != LessonStatus.LIVE)
             throw BadRequestException("Lesson is not in LIVE state")
         lesson.status = LessonStatus.COMPLETED
-        return lessonRepository.save(lesson).toResponse()
+        val saved = lessonRepository.save(lesson)
+        return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
     @Transactional
@@ -199,7 +220,14 @@ class LessonService(
         }
         bookingRepository.saveAll(confirmed)
 
-        return lesson.toResponse()
+        // Non-fatal: Zoom meeting deletion failure must not affect the lesson cancellation
+        try {
+            zoomMeetingService.deleteMeetingForLesson(lessonId)
+        } catch (e: Exception) {
+            log.warn("Failed to delete Zoom meeting for lesson $lessonId: ${e.message}")
+        }
+
+        return lesson.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

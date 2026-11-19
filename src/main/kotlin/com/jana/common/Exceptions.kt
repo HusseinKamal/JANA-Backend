@@ -24,6 +24,9 @@ class ConflictException(message: String) :
 class ForbiddenException(message: String = "You do not have permission to access this resource") :
     ApiException(HttpStatus.FORBIDDEN, message, "FORBIDDEN")
 
+class ServiceUnavailableException(message: String = "Service temporarily unavailable") :
+    ApiException(HttpStatus.SERVICE_UNAVAILABLE, message, "SERVICE_UNAVAILABLE")
+
 data class ApiErrorResponse(
     val code: String,
     val message: String,

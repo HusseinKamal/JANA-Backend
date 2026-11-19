@@ -82,6 +82,8 @@ class SecurityConfig(
                     .requestMatchers("/files/**").permitAll()
                     // Payment webhooks
                     .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll()
+                    // Zoom webhooks
+                    .requestMatchers(HttpMethod.POST, "/api/v1/zoom/webhooks").permitAll()
                     // Actuator health
                     .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
 

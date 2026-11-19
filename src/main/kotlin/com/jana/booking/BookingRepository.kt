@@ -20,6 +20,13 @@ interface BookingRepository : JpaRepository<Booking, UUID> {
         status: BookingStatus
     ): Boolean
 
+    /** Returns true if a CONFIRMED (or any specific-status) booking exists for the given lesson and student. */
+    fun existsByLessonIdAndStudentIdAndStatus(
+        lessonId: UUID,
+        studentId: UUID,
+        status: BookingStatus
+    ): Boolean
+
     fun findAllByLessonIdAndStatus(lessonId: UUID, status: BookingStatus): List<Booking>
 
     @Query(

@@ -1,5 +1,8 @@
 package com.jana.lesson
 
+import com.jana.zoom.LessonZoomInfo
+import com.jana.zoom.ZoomMeeting
+import com.jana.zoom.ZoomMeetingStatus
 import jakarta.validation.constraints.DecimalMin
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
@@ -85,7 +88,9 @@ data class LessonResponse(
     val availableSeats: Int,
     val lessonType: LessonType,
     val status: LessonStatus,
-    val createdAt: Instant?
+    val createdAt: Instant?,
+    /** Zoom meeting info, populated when a meeting exists for this lesson. */
+    val zoomInfo: LessonZoomInfo? = null
 )
 
 data class LessonSummaryResponse(
@@ -109,8 +114,10 @@ data class LessonSummaryResponse(
 /**
  * Maps a Lesson entity to its full response DTO.
  * Must be called within a @Transactional context — teacher.user is lazy-loaded.
+ *
+ * @param zoomMeeting optional [ZoomMeeting] to include Zoom info in the response.
  */
-fun Lesson.toResponse() = LessonResponse(
+fun Lesson.toResponse(zoomMeeting: ZoomMeeting? = null) = LessonResponse(
     id             = id!!,
     teacherId      = teacher.id!!,
     teacherName    = teacher.user.fullName,
@@ -128,7 +135,14 @@ fun Lesson.toResponse() = LessonResponse(
     availableSeats = capacity - enrolledCount,
     lessonType     = lessonType,
     status         = status,
-    createdAt      = createdAt
+    createdAt      = createdAt,
+    zoomInfo       = zoomMeeting?.let {
+        LessonZoomInfo(
+            meetingId = it.zoomMeetingId,
+            joinUrl   = it.joinUrl,
+            status    = it.meetingStatus
+        )
+    }
 )
 
 /**

@@ -140,6 +140,6 @@ src/main/kotlin/com/jana/
 | Phase 4 | Subjects & teacher availability     | ✅ Done    |
 | Phase 5 | Lessons & bookings | ✅ Done |
 | Phase 6 | Subscriptions & payments | ⏳ Pending |
-| Phase 7 | Zoom integration | ⏳ Pending |
+| Phase 7 | Zoom integration | ✅ Done |
 | Phase 8 | AI learning assistant (Gemini) | ⏳ Pending |
 | Phase 9 | Reviews, notifications, admin | ⏳ Pending |

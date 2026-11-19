@@ -7,6 +7,7 @@ import com.jana.booking.BookingStatus
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.ForbiddenException
+import com.jana.common.ServiceUnavailableException
 import com.jana.subject.Subject
 import com.jana.subject.SubjectRepository
 import com.jana.subject.SubjectStatus
@@ -17,8 +18,12 @@ import com.jana.teacher.TeacherAvailabilityRepository
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import com.jana.teacher.TeacherSubjectRepository
+import com.jana.zoom.ZoomMeetingRepository
+import com.jana.zoom.ZoomMeetingService
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -40,6 +45,8 @@ class LessonServiceTest {
     private lateinit var exceptionRepository: TeacherAvailabilityExceptionRepository
     private lateinit var teacherSubjectRepository: TeacherSubjectRepository
     private lateinit var bookingRepository: BookingRepository
+    private lateinit var zoomMeetingService: ZoomMeetingService
+    private lateinit var zoomMeetingRepository: ZoomMeetingRepository
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var lessonService: LessonService
@@ -63,6 +70,13 @@ class LessonServiceTest {
         exceptionRepository      = mockk()
         teacherSubjectRepository = mockk()
         bookingRepository        = mockk()
+        zoomMeetingService       = mockk()
+        zoomMeetingRepository    = mockk()
+
+        // Default Zoom stubs — most tests don't care about Zoom details
+        every { zoomMeetingService.createMeetingForLesson(any()) } throws ServiceUnavailableException("Zoom not configured")
+        every { zoomMeetingService.deleteMeetingForLesson(any()) } just runs
+        every { zoomMeetingRepository.findByLessonId(any()) }      returns Optional.empty()
 
         lessonService = LessonService(
             lessonRepository         = lessonRepository,
@@ -71,7 +85,9 @@ class LessonServiceTest {
             availabilityRepository   = availabilityRepository,
             exceptionRepository      = exceptionRepository,
             teacherSubjectRepository = teacherSubjectRepository,
-            bookingRepository        = bookingRepository
+            bookingRepository        = bookingRepository,
+            zoomMeetingService       = zoomMeetingService,
+            zoomMeetingRepository    = zoomMeetingRepository
         )
     }
 
