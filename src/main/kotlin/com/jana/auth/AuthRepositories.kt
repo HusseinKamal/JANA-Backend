@@ -11,6 +11,8 @@ interface UserRepository : JpaRepository<User, UUID> {
     fun findByEmail(email: String): Optional<User>
     fun existsByEmail(email: String): Boolean
     fun findByProviderAndProviderId(provider: AuthProvider, providerId: String): Optional<User>
+    fun findAllByStatus(status: UserStatus): List<User>
+    fun findAllByRoleAndStatus(role: UserRole, status: UserStatus): List<User>
 }
 
 interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {

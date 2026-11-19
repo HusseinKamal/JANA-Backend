@@ -14,13 +14,16 @@ import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.context.ApplicationEventPublisher
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.Optional
@@ -35,6 +38,7 @@ class BookingServiceTest {
     private lateinit var teacherRepository: TeacherRepository
     private lateinit var studentRepository: StudentRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
+    private lateinit var eventPublisher: ApplicationEventPublisher
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var bookingService: BookingService
@@ -57,6 +61,8 @@ class BookingServiceTest {
         teacherRepository  = mockk()
         studentRepository  = mockk()
         studentSubscriptionRepository = mockk()
+        eventPublisher     = mockk()
+        every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         bookingService = BookingService(
             bookingRepository             = bookingRepository,
@@ -64,7 +70,8 @@ class BookingServiceTest {
             userRepository                = userRepository,
             teacherRepository             = teacherRepository,
             studentRepository             = studentRepository,
-            studentSubscriptionRepository = studentSubscriptionRepository
+            studentSubscriptionRepository = studentSubscriptionRepository,
+            eventPublisher                = eventPublisher
         )
     }
 

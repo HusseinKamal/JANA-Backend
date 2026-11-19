@@ -142,4 +142,5 @@ src/main/kotlin/com/jana/
 | Phase 6 | Subscriptions & payments | ✅ Done |
 | Phase 7 | Zoom integration | ✅ Done |
 | Phase 8 | AI learning assistant (Gemini) | ✅ Done |
-| Phase 9 | Reviews, notifications, admin | ⏳ Pending |
+| Phase 9  | Notifications & FCM push                     | ✅ Done    |
+| Phase 10 | Reviews & admin panel                        | ⏳ Pending |

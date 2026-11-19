@@ -70,4 +70,15 @@ interface BookingRepository : JpaRepository<Booking, UUID> {
     ): Page<User>
 
     fun countByLessonIdAndStatus(lessonId: UUID, status: BookingStatus): Long
+
+    /**
+     * Returns student User IDs for a given lesson and booking status.
+     * Returns plain UUIDs to avoid lazy-loading the student association
+     * in contexts without an active Hibernate session (e.g. NotificationScheduler).
+     */
+    @Query("SELECT b.student.id FROM Booking b WHERE b.lesson.id = :lessonId AND b.status = :status")
+    fun findStudentIdsByLessonIdAndStatus(
+        @Param("lessonId") lessonId: UUID,
+        @Param("status") status: BookingStatus
+    ): List<UUID>
 }

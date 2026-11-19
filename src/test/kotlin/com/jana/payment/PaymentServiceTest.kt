@@ -12,12 +12,15 @@ import com.jana.subscription.SubscriptionPlan
 import com.jana.subscription.SubscriptionPlanRepository
 import com.jana.subscription.SubscriptionService
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.runs
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.context.ApplicationEventPublisher
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.Optional
@@ -34,6 +37,7 @@ class PaymentServiceTest {
     private lateinit var subscriptionService: SubscriptionService
     private lateinit var userRepository: UserRepository
     private lateinit var paymentProperties: PaymentProperties
+    private lateinit var eventPublisher: ApplicationEventPublisher
 
     private lateinit var paymentService: PaymentService
 
@@ -54,6 +58,8 @@ class PaymentServiceTest {
             successUrl = "http://localhost:8080/api/v1/payments/mock-callback",
             failureUrl = "http://localhost:8080/api/v1/payments/failed"
         )
+        eventPublisher                = mockk()
+        every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         paymentService = PaymentService(
             paymentProvider               = paymentProvider,
@@ -64,7 +70,8 @@ class PaymentServiceTest {
             studentSubscriptionRepository = studentSubscriptionRepository,
             subscriptionService           = subscriptionService,
             userRepository                = userRepository,
-            paymentProperties             = paymentProperties
+            paymentProperties             = paymentProperties,
+            eventPublisher                = eventPublisher
         )
     }
 

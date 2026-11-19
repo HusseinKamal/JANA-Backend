@@ -104,6 +104,9 @@ jana:
     success-url: ${PAYMENT_SUCCESS_URL:http://localhost:8080/api/v1/payments/mock-callback}
     failure-url:  ${PAYMENT_FAILURE_URL:http://localhost:8080/api/v1/payments/failed}
 
+  scheduler:
+    lesson-reminder-interval-ms: ${LESSON_REMINDER_INTERVAL_MS:300000}
+
 # ── Actuator ─────────────────────────────────────────────────────
 management:
   endpoints:

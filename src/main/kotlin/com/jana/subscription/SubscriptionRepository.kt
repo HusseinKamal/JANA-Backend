@@ -41,4 +41,22 @@ interface StudentSubscriptionRepository : JpaRepository<StudentSubscription, UUI
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM StudentSubscription s WHERE s.id = :id")
     fun findByIdForUpdate(@Param("id") id: UUID): Optional<StudentSubscription>
+
+    /**
+     * Returns ACTIVE subscriptions expiring in [windowStart, windowEnd).
+     * JOIN FETCH student and plan so their fields are accessible outside a transaction
+     * in NotificationScheduler.
+     */
+    @Query("""
+        SELECT s FROM StudentSubscription s
+        JOIN FETCH s.student
+        JOIN FETCH s.plan
+        WHERE s.status = 'ACTIVE'
+          AND s.endAt >= :windowStart
+          AND s.endAt < :windowEnd
+    """)
+    fun findExpiringBetween(
+        @Param("windowStart") windowStart: Instant,
+        @Param("windowEnd") windowEnd: Instant
+    ): List<StudentSubscription>
 }

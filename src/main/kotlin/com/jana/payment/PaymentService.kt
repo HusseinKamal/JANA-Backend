@@ -5,10 +5,13 @@ import com.jana.common.BadRequestException
 import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
 import com.jana.config.PaymentProperties
+import com.jana.notification.PaymentFailedEvent
+import com.jana.notification.PaymentSuccessfulEvent
 import com.jana.subscription.SubscriptionPlanRepository
 import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.subscription.SubscriptionService
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -24,7 +27,8 @@ class PaymentService(
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val subscriptionService: SubscriptionService,
     private val userRepository: UserRepository,
-    private val paymentProperties: PaymentProperties
+    private val paymentProperties: PaymentProperties,
+    private val eventPublisher: ApplicationEventPublisher
 ) {
 
     private val log = LoggerFactory.getLogger(PaymentService::class.java)
@@ -137,11 +141,14 @@ class PaymentService(
                     payment.status = PaymentStatus.PAID
                     paymentRepository.save(payment)
                     activateSubscriptionFromPayment(payment)
+                    // payment.user.id!! is lazy but accessible here (session still open within @Transactional handleWebhook)
+                    eventPublisher.publishEvent(PaymentSuccessfulEvent(payment, payment.user.id!!))
                 }
             }
             "payment.failed"  -> {
                 payment.status = PaymentStatus.FAILED
                 paymentRepository.save(payment)
+                eventPublisher.publishEvent(PaymentFailedEvent(payment, payment.user.id!!))
             }
             // payment.refunded: provider-initiated refund received.
             // The subscription is NOT automatically cancelled here because the student

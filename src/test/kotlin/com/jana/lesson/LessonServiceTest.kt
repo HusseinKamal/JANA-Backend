@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.springframework.context.ApplicationEventPublisher
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalTime
@@ -47,6 +48,7 @@ class LessonServiceTest {
     private lateinit var bookingRepository: BookingRepository
     private lateinit var zoomMeetingService: ZoomMeetingService
     private lateinit var zoomMeetingRepository: ZoomMeetingRepository
+    private lateinit var eventPublisher: ApplicationEventPublisher
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var lessonService: LessonService
@@ -72,6 +74,8 @@ class LessonServiceTest {
         bookingRepository        = mockk()
         zoomMeetingService       = mockk()
         zoomMeetingRepository    = mockk()
+        eventPublisher           = mockk()
+        every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         // Default Zoom stubs — most tests don't care about Zoom details
         every { zoomMeetingService.createMeetingForLesson(any()) } throws ServiceUnavailableException("Zoom not configured")
@@ -87,7 +91,8 @@ class LessonServiceTest {
             teacherSubjectRepository = teacherSubjectRepository,
             bookingRepository        = bookingRepository,
             zoomMeetingService       = zoomMeetingService,
-            zoomMeetingRepository    = zoomMeetingRepository
+            zoomMeetingRepository    = zoomMeetingRepository,
+            eventPublisher           = eventPublisher
         )
     }
 
@@ -313,7 +318,7 @@ class LessonServiceTest {
 
         // Real Booking instances so mutation (status, cancelledAt) is verifiable
         val lessonRef   = mockk<Lesson>().also { every { it.id } returns lessonId }
-        val studentRef  = mockk<User>()
+        val studentRef  = mockk<User>().also { every { it.id } returns UUID.randomUUID() }
         val booking1    = Booking(lesson = lessonRef, student = studentRef, status = BookingStatus.CONFIRMED)
         val booking2    = Booking(lesson = lessonRef, student = studentRef, status = BookingStatus.CONFIRMED)
 

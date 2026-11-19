@@ -6,6 +6,9 @@ import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
+import com.jana.notification.LessonCancelledEvent
+import com.jana.notification.LessonCompletedEvent
+import com.jana.notification.LessonStartedEvent
 import com.jana.subject.SubjectRepository
 import com.jana.subject.SubjectStatus
 import com.jana.teacher.TeacherApprovalStatus
@@ -16,6 +19,7 @@ import com.jana.teacher.TeacherSubjectRepository
 import com.jana.zoom.ZoomMeetingRepository
 import com.jana.zoom.ZoomMeetingService
 import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
@@ -35,7 +39,8 @@ class LessonService(
     private val teacherSubjectRepository: TeacherSubjectRepository,
     private val bookingRepository: BookingRepository,
     private val zoomMeetingService: ZoomMeetingService,
-    private val zoomMeetingRepository: ZoomMeetingRepository
+    private val zoomMeetingRepository: ZoomMeetingRepository,
+    private val eventPublisher: ApplicationEventPublisher
 ) {
 
     private val log = LoggerFactory.getLogger(LessonService::class.java)
@@ -185,6 +190,7 @@ class LessonService(
             throw BadRequestException("Lesson is not in SCHEDULED state")
         lesson.status = LessonStatus.LIVE
         val saved = lessonRepository.save(lesson)
+        eventPublisher.publishEvent(LessonStartedEvent(saved))
         return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
@@ -197,6 +203,7 @@ class LessonService(
             throw BadRequestException("Lesson is not in LIVE state")
         lesson.status = LessonStatus.COMPLETED
         val saved = lessonRepository.save(lesson)
+        eventPublisher.publishEvent(LessonCompletedEvent(saved))
         return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
 
@@ -211,6 +218,12 @@ class LessonService(
         lesson.status = LessonStatus.CANCELLED
         lessonRepository.save(lesson)
 
+        // Collect affected student IDs BEFORE cascade cancellation so we capture the CONFIRMED list.
+        // Session is still open in this @Transactional method, so LAZY booking.student is accessible.
+        val affectedStudentIds = bookingRepository
+            .findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
+            .map { it.student.id!! }
+
         // Cascade: cancel all confirmed bookings for this lesson
         val confirmed = bookingRepository.findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
         val now = Instant.now()
@@ -219,6 +232,8 @@ class LessonService(
             booking.cancelledAt = now
         }
         bookingRepository.saveAll(confirmed)
+
+        eventPublisher.publishEvent(LessonCancelledEvent(lesson, affectedStudentIds))
 
         // Non-fatal: Zoom meeting deletion failure must not affect the lesson cancellation
         try {

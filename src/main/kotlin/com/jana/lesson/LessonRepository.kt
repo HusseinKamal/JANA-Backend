@@ -11,6 +11,8 @@ import java.time.Instant
 import java.util.Optional
 import java.util.UUID
 
+
+
 interface LessonRepository : JpaRepository<Lesson, UUID> {
 
     fun findAllByTeacherIdOrderByStartAtDesc(teacherId: UUID, pageable: Pageable): Page<Lesson>
@@ -72,4 +74,20 @@ interface LessonRepository : JpaRepository<Lesson, UUID> {
         @Param("endAt") endAt: Instant,
         @Param("excludeId") excludeId: UUID
     ): Boolean
+
+    /**
+     * Finds SCHEDULED lessons whose startAt falls in [windowStart, windowEnd).
+     * JOIN FETCH teacher so lesson.teacher.userId is accessible outside a transaction
+     * (used by NotificationScheduler which is not @Transactional).
+     */
+    @Query("""
+        SELECT l FROM Lesson l JOIN FETCH l.teacher t
+        WHERE l.status = 'SCHEDULED'
+          AND l.startAt >= :windowStart
+          AND l.startAt < :windowEnd
+    """)
+    fun findScheduledLessonsStartingBetween(
+        @Param("windowStart") windowStart: Instant,
+        @Param("windowEnd") windowEnd: Instant
+    ): List<Lesson>
 }

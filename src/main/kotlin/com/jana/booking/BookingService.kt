@@ -7,10 +7,13 @@ import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
+import com.jana.notification.BookingCancelledEvent
+import com.jana.notification.BookingConfirmedEvent
 import com.jana.student.StudentRepository
 import com.jana.subscription.StudentSubscription
 import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.teacher.TeacherRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
@@ -26,7 +29,8 @@ class BookingService(
     private val userRepository: UserRepository,
     private val teacherRepository: TeacherRepository,
     private val studentRepository: StudentRepository,
-    private val studentSubscriptionRepository: StudentSubscriptionRepository
+    private val studentSubscriptionRepository: StudentSubscriptionRepository,
+    private val eventPublisher: ApplicationEventPublisher
 ) {
 
     @Transactional
@@ -92,6 +96,7 @@ class BookingService(
             studentSubscriptionRepository.save(lockedSub)
         }
 
+        eventPublisher.publishEvent(BookingConfirmedEvent(saved))
         return saved.toResponse()
     }
 
@@ -134,6 +139,8 @@ class BookingService(
         booking.status      = BookingStatus.CANCELLED
         booking.cancelledAt = Instant.now()
         bookingRepository.save(booking)
+
+        eventPublisher.publishEvent(BookingCancelledEvent(booking))
 
         // PESSIMISTIC_WRITE lock for safe decrement
         val lesson = lessonRepository.findByIdForUpdate(booking.lesson.id!!)
