@@ -75,6 +75,20 @@ class TeacherAvailabilityService(
         if (av.teacher.user.id != userId)
             throw ForbiddenException()
 
+        // Duplicate-slot guard: check only when day or start time is actually changing.
+        val newDay       = req.dayOfWeek ?: av.dayOfWeek
+        val newStartTime = req.startTime?.let { parseTime(it) } ?: av.startTime
+        if ((req.dayOfWeek != null || req.startTime != null) &&
+            (newDay != av.dayOfWeek || newStartTime != av.startTime)
+        ) {
+            if (availabilityRepository.existsByTeacherIdAndDayOfWeekAndStartTime(
+                    av.teacher.id!!, newDay, newStartTime
+                )
+            ) {
+                throw ConflictException("An availability slot already exists for day $newDay at $newStartTime")
+            }
+        }
+
         req.dayOfWeek?.let  { av.dayOfWeek   = it }
         req.startTime?.let  { av.startTime   = parseTime(it) }
         req.endTime?.let    { av.endTime     = parseTime(it) }

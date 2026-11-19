@@ -30,7 +30,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-@Disabled("Requires Docker for Testcontainers — remove @Disabled in CI")
+@Disabled("Requires Docker for Testcontainers - enable in CI where Docker is available")
+// CI: To enable this test, remove @Disabled and ensure DOCKER_HOST is set.
+// The test requires a live PostgreSQL container to verify PESSIMISTIC_WRITE locking.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Testcontainers

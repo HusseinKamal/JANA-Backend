@@ -6,6 +6,7 @@ import com.jana.common.EmailService
 import com.jana.common.UnauthorizedException
 import com.jana.config.JwtProperties
 import com.jana.config.JwtService
+import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
@@ -47,6 +48,7 @@ class AuthServiceTest {
     private lateinit var jwtService: JwtService
     private lateinit var mailProperties: MailProperties
     private lateinit var emailService: EmailService
+    private lateinit var loginRateLimiter: LoginRateLimiter
     private lateinit var authService: AuthService
 
     @BeforeEach
@@ -64,7 +66,12 @@ class AuthServiceTest {
             fromName      = "JANA Test",
             otpTtlMinutes = 10
         )
-        emailService = mockk()
+        emailService      = mockk()
+        loginRateLimiter  = mockk()
+
+        // Stub rate limiter to be a no-op by default across all tests
+        justRun { loginRateLimiter.recordFailedAttempt(any()) }
+        justRun { loginRateLimiter.reset(any()) }
 
         authService = AuthService(
             userRepository                   = userRepository,
@@ -77,7 +84,8 @@ class AuthServiceTest {
             jwtService                       = jwtService,
             jwtProperties                    = testJwtProperties,
             mailProperties                   = mailProperties,
-            emailService                     = emailService
+            emailService                     = emailService,
+            loginRateLimiter                 = loginRateLimiter
         )
     }
 
@@ -174,7 +182,7 @@ class AuthServiceTest {
         every { refreshTokenRepository.save(any()) } answers { firstArg() }
         every { studentRepository.existsByUserId(userId) } returns true
 
-        val response = authService.login(request)
+        val response = authService.login(request, "127.0.0.1")
 
         assertNotNull(response.accessToken)
         assertFalse(response.isNewUser)
@@ -196,7 +204,7 @@ class AuthServiceTest {
         every { userRepository.findByEmail(request.email) } returns Optional.of(user)
         every { passwordEncoder.matches(request.password, "hashed_password") } returns false
 
-        assertThrows<UnauthorizedException> { authService.login(request) }
+        assertThrows<UnauthorizedException> { authService.login(request, "127.0.0.1") }
     }
 
     // ─── Test 6: login with suspended user throws UnauthorizedException ───────
@@ -214,7 +222,7 @@ class AuthServiceTest {
 
         every { userRepository.findByEmail(request.email) } returns Optional.of(user)
 
-        assertThrows<UnauthorizedException> { authService.login(request) }
+        assertThrows<UnauthorizedException> { authService.login(request, "127.0.0.1") }
 
         // Status check must happen before password check
         verify(exactly = 0) { passwordEncoder.matches(any(), any()) }

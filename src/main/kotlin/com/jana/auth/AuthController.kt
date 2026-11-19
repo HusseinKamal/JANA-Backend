@@ -3,6 +3,7 @@ package com.jana.auth
 import com.jana.common.UnauthorizedException
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
@@ -34,8 +35,14 @@ class AuthController(private val authService: AuthService) {
 
     @Operation(summary = "Login with email and password")
     @PostMapping("/login")
-    fun login(@Valid @RequestBody request: LoginRequest): ResponseEntity<AuthResponse> =
-        ResponseEntity.ok(authService.login(request))
+    fun login(
+        request: HttpServletRequest,
+        @Valid @RequestBody body: LoginRequest
+    ): ResponseEntity<AuthResponse> {
+        val clientIp = request.getHeader("X-Forwarded-For")?.split(",")?.firstOrNull()?.trim()
+            ?: request.remoteAddr
+        return ResponseEntity.ok(authService.login(body, clientIp))
+    }
 
     @Operation(summary = "Login or register with Google")
     @PostMapping("/google")

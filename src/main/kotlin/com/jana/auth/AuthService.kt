@@ -7,6 +7,7 @@ import com.jana.common.NotFoundException
 import com.jana.common.UnauthorizedException
 import com.jana.config.JwtProperties
 import com.jana.config.JwtService
+import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
@@ -36,7 +37,8 @@ class AuthService(
     private val jwtService: JwtService,
     private val jwtProperties: JwtProperties,
     private val mailProperties: MailProperties,
-    private val emailService: EmailService
+    private val emailService: EmailService,
+    private val loginRateLimiter: LoginRateLimiter
 ) {
 
     @Transactional
@@ -71,21 +73,30 @@ class AuthService(
         return issueTokens(user, isNewUser = true)
     }
 
-    fun login(request: LoginRequest): AuthResponse {
-        val user = userRepository.findByEmail(request.email)
-            .orElseThrow { UnauthorizedException("Invalid email or password") }
+    fun login(request: LoginRequest, clientIp: String): AuthResponse {
+        val user = userRepository.findByEmail(request.email).orElse(null)
+        if (user == null) {
+            loginRateLimiter.recordFailedAttempt(clientIp)
+            throw UnauthorizedException("Invalid email or password")
+        }
 
         if (user.status != UserStatus.ACTIVE) {
+            loginRateLimiter.recordFailedAttempt(clientIp)
             throw UnauthorizedException("Account is suspended or deleted")
         }
 
         val hash = user.passwordHash
-            ?: throw UnauthorizedException("This account uses social sign-in")
+        if (hash == null) {
+            loginRateLimiter.recordFailedAttempt(clientIp)
+            throw UnauthorizedException("This account uses social sign-in")
+        }
 
         if (!passwordEncoder.matches(request.password, hash)) {
+            loginRateLimiter.recordFailedAttempt(clientIp)
             throw UnauthorizedException("Invalid email or password")
         }
 
+        loginRateLimiter.reset(clientIp)
         return issueTokens(user, isNewUser = false)
     }
 

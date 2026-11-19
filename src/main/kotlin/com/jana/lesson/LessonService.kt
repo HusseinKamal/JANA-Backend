@@ -218,20 +218,16 @@ class LessonService(
         lesson.status = LessonStatus.CANCELLED
         lessonRepository.save(lesson)
 
-        // Collect affected student IDs BEFORE cascade cancellation so we capture the CONFIRMED list.
+        // Query once: collect the confirmed list, derive student IDs, then cascade-cancel.
         // Session is still open in this @Transactional method, so LAZY booking.student is accessible.
-        val affectedStudentIds = bookingRepository
-            .findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
-            .map { it.student.id!! }
-
-        // Cascade: cancel all confirmed bookings for this lesson
-        val confirmed = bookingRepository.findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
+        val confirmedBookings = bookingRepository.findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
+        val affectedStudentIds = confirmedBookings.map { it.student.id!! }
         val now = Instant.now()
-        confirmed.forEach { booking ->
+        confirmedBookings.forEach { booking ->
             booking.status      = BookingStatus.CANCELLED
             booking.cancelledAt = now
         }
-        bookingRepository.saveAll(confirmed)
+        bookingRepository.saveAll(confirmedBookings)
 
         eventPublisher.publishEvent(LessonCancelledEvent(lesson, affectedStudentIds))
 

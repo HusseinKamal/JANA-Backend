@@ -24,6 +24,7 @@ class NotificationSchedulerTest {
     private lateinit var bookingRepository: BookingRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var notificationService: NotificationService
+    private lateinit var notificationRepository: NotificationRepository
 
     private lateinit var scheduler: NotificationScheduler
 
@@ -33,6 +34,14 @@ class NotificationSchedulerTest {
         bookingRepository             = mockk()
         studentSubscriptionRepository = mockk()
         notificationService           = mockk()
+        notificationRepository        = mockk()
+
+        // Dedup check returns false by default: all notifications pass through
+        every {
+            notificationRepository.existsByUserIdAndTypeAndActionValueAndCreatedAtAfter(
+                any(), any(), any(), any()
+            )
+        } returns false
 
         every {
             notificationService.createInternal(
@@ -51,7 +60,8 @@ class NotificationSchedulerTest {
             lessonRepository              = lessonRepository,
             bookingRepository             = bookingRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
-            notificationService           = notificationService
+            notificationService           = notificationService,
+            notificationRepository        = notificationRepository
         )
     }
 

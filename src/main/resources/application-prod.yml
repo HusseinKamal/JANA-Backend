@@ -1,8 +1,38 @@
 spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 5
+      connection-timeout: 20000
+      idle-timeout: 300000
+      max-lifetime: 1200000
+      leak-detection-threshold: 60000
+
   jpa:
     show-sql: false
+    hibernate:
+      ddl-auto: validate
+
+server:
+  forward-headers-strategy: NATIVE
 
 logging:
   level:
     root: WARN
     com.jana: INFO
+    org.springframework.web: WARN
+    org.hibernate.SQL: WARN
+  pattern:
+    # Single-line JSON log format for log aggregators (Datadog, CloudWatch, etc.)
+    # The >- block scalar folds the value onto one line; %n terminates each log entry.
+    console: >-
+      {"ts":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ}","level":"%-5level","logger":"%logger{36}","msg":"%msg","thread":"%thread"}%n
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized

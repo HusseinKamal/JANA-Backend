@@ -1,8 +1,39 @@
 # JANA Backend
 
-Backend for **JANA**, a live online learning platform connecting students with teachers through scheduled interactive lessons.
+Live online learning platform backend — Kotlin + Spring Boot + PostgreSQL
 
-> JANA is NOT a traditional recorded-course or LMS platform. Its primary focus is live lessons, teacher-student interaction, subscriptions, and personalized AI learning assistance.
+JANA connects students with teachers through scheduled live lessons. It is not a recorded-course or LMS platform; the focus is live sessions, teacher-student interaction, subscriptions, and personalized AI learning assistance.
+
+---
+
+## Architecture
+
+Clean Architecture with a modular monolith structure. Code is organized by business domain; each module has distinct `presentation`, `application`, `domain`, and `infrastructure` concerns.
+
+```
+src/main/kotlin/com/jana/
+├── JanaApplication.kt
+├── common/          — shared infrastructure (exceptions, base entity, email)
+├── config/          — Spring configuration (JWT, security, OpenAPI, FCM, login rate limiter)
+├── auth/            — registration, login, token refresh, password reset, email verification
+├── user/            — device tokens (push notification registration)
+├── student/         — student profiles
+├── teacher/         — teacher profiles, subjects, availability, availability exceptions
+├── lesson/          — lesson lifecycle (DRAFT → SCHEDULED → LIVE → COMPLETED/CANCELLED)
+├── booking/         — lesson bookings with PESSIMISTIC_WRITE locking to prevent overbooking
+├── subscription/    — subscription plans and student subscriptions
+├── payment/         — payment abstraction (provider-agnostic), webhook events
+├── zoom/            — Zoom Server-to-Server OAuth, meeting CRUD, webhook handler
+├── ai/              — Gemini conversation and message storage, daily limit enforcement
+└── notification/    — in-app notifications, FCM push fan-out, reminder scheduler
+```
+
+Architecture rules enforced throughout:
+- Controllers contain no business logic.
+- Application services coordinate use cases.
+- Domain models do not depend on Spring.
+- External integrations (Zoom, Gemini, FCM, email) are behind interfaces.
+- JPA entities are never exposed directly through REST APIs — DTOs only.
 
 ---
 
@@ -17,73 +48,109 @@ Backend for **JANA**, a live online learning platform connecting students with t
 | Database | PostgreSQL 16 |
 | ORM | Spring Data JPA / Hibernate |
 | Migrations | Flyway |
-| Auth | Spring Security + JWT |
-| API Docs | OpenAPI / Swagger |
+| Auth | Spring Security + JWT (access + refresh tokens) |
+| Cache | Redis |
 | Live Lessons | Zoom Meeting SDK + Zoom REST API |
 | AI | Google Gemini API |
 | Push | Firebase FCM |
-| Cache | Redis |
+| Containerization | Docker + Docker Compose |
 
 ---
 
-## Quick Start (Docker)
+## Quick Start
+
+**Prerequisites:** Java 21+, and either PostgreSQL 16+ running locally or Docker.
+
+### Option 1 — Docker Compose (recommended)
 
 ```bash
 # 1. Clone the repository
-git clone <repo-url> && cd jana-backend
+git clone <repo-url>
+cd jana-backend
+
+# 2. Create your environment file and fill in secrets
+cp .env.example .env
+# Edit .env — at minimum set JWT_SECRET to a 64-char random value:
+#   openssl rand -base64 64
+
+# 3. Start all services (app + postgres + redis)
+docker compose up -d
+
+# API
+http://localhost:8080
+
+# Swagger UI
+http://localhost:8080/docs
+```
+
+### Option 2 — Local (without Docker)
+
+```bash
+# 1. Start PostgreSQL 16 locally (database: jana, user: jana, password: jana_dev)
 
 # 2. Create your environment file
 cp .env.example .env
-# Edit .env and fill in JWT_SECRET and any external service credentials
+# Set DB_HOST, DB_USER, DB_PASSWORD as needed
 
-# 3. Start all services
-docker compose up
+# 3. Export environment variables
+export $(grep -v '^#' .env | xargs)
+
+# 4. Run with the dev profile
+./gradlew bootRun
 ```
-
-The API will be available at **http://localhost:8080**  
-Swagger UI: **http://localhost:8080/docs**
 
 ---
 
-## Local Development (without Docker)
-
-**Prerequisites:**
-- Java 21
-- PostgreSQL 16 running locally (database: `jana`, user: `jana`, password: `jana_dev`)
+## Production Deployment
 
 ```bash
-# Run with the dev profile
-./gradlew bootRun --args='--spring.profiles.active=dev'
+# 1. Create environment file with all required secrets (see Required Secrets below)
+cp .env.example .env
+# Fill in ALL production secrets
 
-# Or build and run the JAR
-./gradlew bootJar
-java -jar build/libs/jana-backend-0.0.1.jar
+# 2. Start with the production Compose file
+docker compose -f docker-compose.prod.yml up -d
 ```
 
+The production Compose file (`docker-compose.prod.yml`) activates the `prod` Spring profile, enforces `ddl-auto: validate`, uses structured JSON logging, enables Hikari connection pool tuning, and does NOT expose PostgreSQL or Redis ports to the host.
+
 ---
 
-## API Documentation
+## Required Secrets for Production
 
-| URL | Description |
+| Secret | How to generate / obtain |
 |---|---|
-| http://localhost:8080/docs | Swagger UI |
-| http://localhost:8080/v3/api-docs | OpenAPI JSON spec |
-| http://10.0.2.2:8080/docs | Swagger UI from Android Emulator |
+| `JWT_SECRET` | `openssl rand -base64 64` (use 64+ chars) |
+| `JANA_ENCRYPTION_KEY` | `openssl rand -base64 32` (32+ chars — used for AES-256-GCM Zoom start-URL encryption) |
+| `DB_USER` | Choose a strong username |
+| `DB_PASSWORD` | Choose a strong password |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/) → Get API key |
+| `ZOOM_ACCOUNT_ID` | Zoom Marketplace → Server-to-Server OAuth app → Account ID |
+| `ZOOM_CLIENT_ID` | Same app → Client ID |
+| `ZOOM_CLIENT_SECRET` | Same app → Client Secret |
+| `ZOOM_SDK_KEY` | Zoom Marketplace → Meeting SDK app → SDK Key |
+| `ZOOM_SDK_SECRET` | Same app → SDK Secret |
+| `ZOOM_WEBHOOK_SECRET_TOKEN` | Zoom event subscription → Secret Token |
+| `MAIL_HOST` | SMTP provider host (leave blank to use console OTP logging) |
+| `MAIL_USERNAME` | SMTP username |
+| `MAIL_PASSWORD` | SMTP password |
+| `FCM_CREDENTIALS_PATH` | Path to Firebase service account JSON file |
 
 ---
 
-## Environment Variables
+## Environment Variables Reference
 
 | Variable | Default | Description |
 |---|---|---|
 | `DB_HOST` | `localhost` | PostgreSQL host |
 | `DB_PORT` | `5432` | PostgreSQL port |
 | `DB_NAME` | `jana` | Database name |
-| `DB_USER` | `jana` | Database user |
+| `DB_USER` | `jana` | Database username |
 | `DB_PASSWORD` | `jana_dev` | Database password |
-| `JWT_SECRET` | *(must be set)* | HMAC-SHA secret for JWT signing (min 256 bits) |
+| `JWT_SECRET` | *(required)* | HMAC-SHA secret for JWT signing — startup fails if unset |
 | `JWT_ACCESS_TTL_MINUTES` | `15` | Access token TTL in minutes |
 | `JWT_REFRESH_TTL_DAYS` | `30` | Refresh token TTL in days |
+| `JANA_ENCRYPTION_KEY` | *(required in prod)* | AES-256-GCM key for Zoom start-URL encryption |
 | `ZOOM_ACCOUNT_ID` | *(optional)* | Zoom Server-to-Server OAuth account ID |
 | `ZOOM_CLIENT_ID` | *(optional)* | Zoom OAuth client ID |
 | `ZOOM_CLIENT_SECRET` | *(optional)* | Zoom OAuth client secret |
@@ -93,54 +160,118 @@ java -jar build/libs/jana-backend-0.0.1.jar
 | `GEMINI_API_KEY` | *(optional)* | Google Gemini API key |
 | `GEMINI_MODEL` | `gemini-2.0-flash` | Gemini model name |
 | `FCM_CREDENTIALS_PATH` | `src/main/resources/firebase-service-account.json` | Firebase service account JSON path |
-| `MAIL_HOST` | *(optional)* | SMTP host (no-op mailer used if empty) |
+| `MAIL_HOST` | *(optional)* | SMTP host — no-op mailer used when blank |
 | `MAIL_PORT` | `587` | SMTP port |
 | `MAIL_USERNAME` | *(optional)* | SMTP username |
 | `MAIL_PASSWORD` | *(optional)* | SMTP password |
 | `MAIL_FROM` | `noreply@jana.com` | Sender email address |
 | `REDIS_HOST` | `localhost` | Redis host |
 | `REDIS_PORT` | `6379` | Redis port |
+| `REDIS_PASSWORD` | *(optional)* | Redis password (required in production) |
 | `UPLOAD_DIR` | `./uploads` | Filesystem path for uploaded files |
 | `UPLOAD_BASE_URL` | `http://localhost:8080/files` | Public base URL for uploaded files |
 | `SPRING_PROFILES_ACTIVE` | `dev` | Active Spring profile (`dev` or `prod`) |
+| `PAYMENT_SUCCESS_URL` | *(optional)* | Payment provider success redirect URL |
+| `PAYMENT_FAILURE_URL` | *(optional)* | Payment provider failure redirect URL |
+| `LESSON_REMINDER_INTERVAL_MS` | `300000` | Lesson reminder scheduler interval in ms (default 5 min) |
+| `AI_FREE_DAILY_LIMIT` | `20` | Daily AI message limit for unsubscribed students |
+| `AI_SUBSCRIBED_DAILY_LIMIT` | `100` | Daily AI message limit for subscribed students |
 
 ---
 
-## Project Structure
+## API Documentation
 
-```
-src/main/kotlin/com/jana/
-├── JanaApplication.kt          # Entry point
-├── common/                     # Shared infrastructure
-│   ├── BaseEntity.kt           # JPA base class (UUID id, timestamps)
-│   ├── Exceptions.kt           # Domain exception hierarchy
-│   ├── GlobalExceptionHandler.kt
-│   ├── EmailService.kt         # SMTP + no-op email
-│   └── JsonbMapType.kt         # Hibernate JSONB custom type
-└── config/                     # Spring configuration
-    ├── JanaProperties.kt       # App config properties (FCM, Mail, Upload, Zoom, Gemini)
-    ├── JwtProperties.kt        # JWT config properties
-    ├── JwtService.kt           # JWT token generation and validation
-    ├── JwtAuthFilter.kt        # Stateless JWT authentication filter
-    ├── SecurityConfig.kt       # Spring Security filter chain
-    ├── OpenApiConfig.kt        # Swagger / OpenAPI setup
-    ├── FcmConfig.kt            # Firebase Admin SDK initialization
-    └── WebConfig.kt            # Static file serving for uploads
-```
+| URL | Description |
+|---|---|
+| `http://localhost:8080/docs` | Swagger UI |
+| `http://localhost:8080/v3/api-docs` | OpenAPI JSON spec |
+| `http://10.0.2.2:8080/docs` | Swagger UI from Android Emulator |
+
+**Bearer auth flow:**
+1. `POST /api/v1/auth/register` — register and receive tokens
+2. `POST /api/v1/auth/login` — log in and receive tokens
+3. Use `accessToken` as `Authorization: Bearer <token>` on all protected endpoints
+4. `POST /api/v1/auth/refresh` with `refreshToken` to rotate tokens before the access token expires
+5. `POST /api/v1/auth/logout` to revoke the refresh token
 
 ---
 
-## Phase Status
+## Database Migrations
+
+Flyway runs automatically on startup. Migrations are in `src/main/resources/db/migration/`.
+
+| Migration | Description |
+|---|---|
+| V1 | Foundation — users, refresh tokens, email/password reset tokens |
+| V2 | User profiles — student and teacher profiles, device tokens |
+| V3 | Subjects, teacher subjects, availability and exceptions |
+| V4 | Lessons and bookings |
+| V5 | Zoom meeting storage |
+| V6 | Subscriptions, payments, webhook events |
+| V7 | Active subscription uniqueness constraint |
+| V8 | AI conversations and messages |
+| V9 | In-app notifications |
+| V10 | Performance indexes (composite and partial) |
+
+---
+
+## Running Tests
+
+```bash
+# Run all unit tests (no Docker required)
+./gradlew test
+```
+
+`BookingConcurrencyTest` is `@Disabled` by default because it requires a live PostgreSQL container via Testcontainers. To enable it in CI:
+
+```bash
+# Remove @Disabled from BookingConcurrencyTest.kt, then:
+./gradlew test --tests "com.jana.booking.BookingConcurrencyTest"
+```
+
+Requires `DOCKER_HOST` to be set and Docker to be running. The test verifies PESSIMISTIC_WRITE locking prevents overbooking under concurrent load.
+
+---
+
+## External Service Setup
+
+### Zoom
+
+1. Go to [Zoom Marketplace](https://marketplace.zoom.us/) and create a **Server-to-Server OAuth** app.
+2. Copy `Account ID`, `Client ID`, and `Client Secret` into your `.env`.
+3. Create a separate **Meeting SDK** app and copy `SDK Key` and `SDK Secret`.
+4. Configure an event subscription with endpoint `https://your-domain/api/v1/zoom/webhooks` and copy the `Secret Token`.
+
+### Google Gemini
+
+1. Go to [Google AI Studio](https://aistudio.google.com/) and generate an API key.
+2. Set `GEMINI_API_KEY` in your `.env`.
+3. Optionally set `GEMINI_MODEL` to override the default (`gemini-2.0-flash`).
+
+### Firebase (FCM Push Notifications)
+
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/).
+2. Go to Project Settings → Service Accounts → Generate new private key.
+3. Save the JSON file and set `FCM_CREDENTIALS_PATH` to its path.
+
+---
+
+## Login Rate Limiting Note
+
+The `LoginRateLimiter` component is **in-memory only**. It tracks failed login attempts per IP within a 15-minute rolling window and blocks after 10 failures. In a multi-instance deployment, each instance tracks its own window independently — the effective limit becomes `10 × instanceCount`. Replace with a Redis-backed distributed rate limiter before scaling beyond a single instance.
+
+---
+
+## Implementation Status
 
 | Phase | Description | Status |
 |---|---|---|
 | Phase 1 | Foundation (infrastructure, config, DB schema) | ✅ Done |
-| Phase 2 | Authentication (register, login, email verify, password reset) | ✅ Done |
-| Phase 3 | User profiles (student & teacher)   | ✅ Done    |
-| Phase 4 | Subjects & teacher availability     | ✅ Done    |
-| Phase 5 | Lessons & bookings | ✅ Done |
-| Phase 6 | Subscriptions & payments | ✅ Done |
-| Phase 7 | Zoom integration | ✅ Done |
-| Phase 8 | AI learning assistant (Gemini) | ✅ Done |
-| Phase 9  | Notifications & FCM push                     | ✅ Done    |
-| Phase 10 | Reviews & admin panel                        | ⏳ Pending |
+| Phase 2 | Authentication & Users (register, login, email verify, password reset, JWT) | ✅ Done |
+| Phase 3 | Teachers, Subjects & Availability | ✅ Done |
+| Phase 4 | Lessons & Booking | ✅ Done |
+| Phase 5 | Zoom Integration | ✅ Done |
+| Phase 6 | Subscriptions & Payments | ✅ Done |
+| Phase 7 | Gemini AI | ✅ Done |
+| Phase 8 | Notifications (FCM push, events, scheduled reminders) | ✅ Done |
+| Phase 9 | Production Readiness (indexes, hardening, deployment docs) | ✅ Done |

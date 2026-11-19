@@ -7,6 +7,7 @@ import com.jana.subscription.StudentSubscriptionRepository
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -15,7 +16,8 @@ class NotificationScheduler(
     private val lessonRepository: LessonRepository,
     private val bookingRepository: BookingRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
-    private val notificationService: NotificationService
+    private val notificationService: NotificationService,
+    private val notificationRepository: NotificationRepository
 ) {
     private val log = LoggerFactory.getLogger(NotificationScheduler::class.java)
 
@@ -26,7 +28,11 @@ class NotificationScheduler(
      * JOIN FETCH teacher in the repo query means lesson.teacher.userId is accessible here
      * without a Hibernate session. findStudentIdsByLessonIdAndStatus returns List<UUID>,
      * also avoiding lazy loading. Each createInternal starts its own REQUIRES_NEW transaction.
+     *
+     * The 60-minute deduplication check prevents duplicate notifications when the scheduler
+     * fires every 5 minutes and a lesson falls in the reminder window on multiple ticks.
      */
+    @Transactional(readOnly = true)
     @Scheduled(fixedDelayString = "\${jana.scheduler.lesson-reminder-interval-ms:300000}")
     fun sendLessonStartingReminders() {
         val now         = Instant.now()
@@ -44,11 +50,17 @@ class NotificationScheduler(
             val teacherUserId = lesson.teacher.userId!!   // available via JOIN FETCH
             val enrolledCount = lesson.enrolledCount
 
-            // Notify each confirmed student
+            // Notify each confirmed student, skipping those already notified in the last 60 min
             val studentIds = bookingRepository.findStudentIdsByLessonIdAndStatus(
                 lessonId, BookingStatus.CONFIRMED
             )
             for (studentId in studentIds) {
+                val cutoff = Instant.now().minus(60, ChronoUnit.MINUTES)
+                if (notificationRepository.existsByUserIdAndTypeAndActionValueAndCreatedAtAfter(
+                        studentId, "LESSON_STARTING_SOON", lessonId.toString(), cutoff
+                    )
+                ) continue
+
                 try {
                     notificationService.createInternal(
                         userId      = studentId,
@@ -63,7 +75,7 @@ class NotificationScheduler(
                 }
             }
 
-            // Notify teacher
+            // Notify teacher (no deduplication — teacher always gets one reminder per scheduler run)
             try {
                 notificationService.createInternal(
                     userId      = teacherUserId,
