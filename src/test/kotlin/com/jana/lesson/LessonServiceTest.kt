@@ -18,6 +18,7 @@ import com.jana.teacher.TeacherAvailabilityRepository
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import com.jana.teacher.TeacherSubjectRepository
+import com.jana.audit.AuditLogService
 import com.jana.zoom.ZoomMeetingRepository
 import com.jana.zoom.ZoomMeetingService
 import io.mockk.every
@@ -49,6 +50,7 @@ class LessonServiceTest {
     private lateinit var zoomMeetingService: ZoomMeetingService
     private lateinit var zoomMeetingRepository: ZoomMeetingRepository
     private lateinit var eventPublisher: ApplicationEventPublisher
+    private lateinit var auditLogService: AuditLogService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var lessonService: LessonService
@@ -75,6 +77,7 @@ class LessonServiceTest {
         zoomMeetingService       = mockk()
         zoomMeetingRepository    = mockk()
         eventPublisher           = mockk()
+        auditLogService          = mockk(relaxed = true)
         every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         // Default Zoom stubs — most tests don't care about Zoom details
@@ -92,7 +95,8 @@ class LessonServiceTest {
             bookingRepository        = bookingRepository,
             zoomMeetingService       = zoomMeetingService,
             zoomMeetingRepository    = zoomMeetingRepository,
-            eventPublisher           = eventPublisher
+            eventPublisher           = eventPublisher,
+            auditLogService          = auditLogService
         )
     }
 

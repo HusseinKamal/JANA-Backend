@@ -1,5 +1,7 @@
 package com.jana.booking
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
@@ -30,7 +32,8 @@ class BookingService(
     private val teacherRepository: TeacherRepository,
     private val studentRepository: StudentRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
-    private val eventPublisher: ApplicationEventPublisher
+    private val eventPublisher: ApplicationEventPublisher,
+    private val auditLogService: AuditLogService
 ) {
 
     @Transactional
@@ -90,6 +93,14 @@ class BookingService(
         )
         val saved = bookingRepository.save(booking)
 
+        auditLogService.record(
+            actorId    = studentUserId,
+            action     = AuditAction.BOOKING_CONFIRMED,
+            entityType = "Booking",
+            entityId   = saved.id!!.toString(),
+            newValue   = mapOf("lessonId" to req.lessonId.toString())
+        )
+
         // Decrement credit after booking is committed (under pessimistic lock)
         if (lockedSub != null) {
             lockedSub.remainingCredits -= 1
@@ -139,6 +150,13 @@ class BookingService(
         booking.status      = BookingStatus.CANCELLED
         booking.cancelledAt = Instant.now()
         bookingRepository.save(booking)
+
+        auditLogService.record(
+            actorId    = studentUserId,
+            action     = AuditAction.BOOKING_CANCELLED,
+            entityType = "Booking",
+            entityId   = bookingId.toString()
+        )
 
         eventPublisher.publishEvent(BookingCancelledEvent(booking))
 

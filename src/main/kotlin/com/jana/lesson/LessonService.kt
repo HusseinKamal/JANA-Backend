@@ -1,5 +1,7 @@
 package com.jana.lesson
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
 import com.jana.common.BadRequestException
@@ -40,7 +42,8 @@ class LessonService(
     private val bookingRepository: BookingRepository,
     private val zoomMeetingService: ZoomMeetingService,
     private val zoomMeetingRepository: ZoomMeetingRepository,
-    private val eventPublisher: ApplicationEventPublisher
+    private val eventPublisher: ApplicationEventPublisher,
+    private val auditLogService: AuditLogService
 ) {
 
     private val log = LoggerFactory.getLogger(LessonService::class.java)
@@ -91,6 +94,14 @@ class LessonService(
                 lessonType = req.lessonType,
                 status     = LessonStatus.SCHEDULED
             )
+        )
+
+        auditLogService.record(
+            actorId    = userId,
+            action     = AuditAction.LESSON_CREATED,
+            entityType = "Lesson",
+            entityId   = lesson.id!!.toString(),
+            newValue   = mapOf("title" to lesson.title, "teacherId" to teacherProfile.id!!.toString())
         )
 
         // Non-fatal: Zoom meeting creation failure must not roll back the lesson save.
@@ -190,6 +201,12 @@ class LessonService(
             throw BadRequestException("Lesson is not in SCHEDULED state")
         lesson.status = LessonStatus.LIVE
         val saved = lessonRepository.save(lesson)
+        auditLogService.record(
+            actorId    = userId,
+            action     = AuditAction.LESSON_STARTED,
+            entityType = "Lesson",
+            entityId   = lessonId.toString()
+        )
         eventPublisher.publishEvent(LessonStartedEvent(saved))
         return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
@@ -203,6 +220,12 @@ class LessonService(
             throw BadRequestException("Lesson is not in LIVE state")
         lesson.status = LessonStatus.COMPLETED
         val saved = lessonRepository.save(lesson)
+        auditLogService.record(
+            actorId    = userId,
+            action     = AuditAction.LESSON_COMPLETED,
+            entityType = "Lesson",
+            entityId   = lessonId.toString()
+        )
         eventPublisher.publishEvent(LessonCompletedEvent(saved))
         return saved.toResponse(zoomMeetingRepository.findByLessonId(lessonId).orElse(null))
     }
@@ -217,6 +240,13 @@ class LessonService(
 
         lesson.status = LessonStatus.CANCELLED
         lessonRepository.save(lesson)
+
+        auditLogService.record(
+            actorId    = userId,
+            action     = AuditAction.LESSON_CANCELLED,
+            entityType = "Lesson",
+            entityId   = lessonId.toString()
+        )
 
         // Query once: collect the confirmed list, derive student IDs, then cascade-cancel.
         // Session is still open in this @Transactional method, so LAZY booking.student is accessible.

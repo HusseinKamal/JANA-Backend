@@ -6,26 +6,18 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-jana}
+      POSTGRES_DB: ${DB_NAME:-JANA}
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-jana} -d ${DB_NAME:-jana}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-jana} -d ${DB_NAME:-JANA}"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 30s
     # Postgres port NOT exposed to host in production
-
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: redis-server --requirepass ${REDIS_PASSWORD:-}
-    volumes:
-      - redis_data:/data
-    # Redis port NOT exposed to host in production
 
   app:
     build:
@@ -37,7 +29,7 @@ services:
     env_file: .env
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-jana}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-JANA}
       SPRING_DATASOURCE_USERNAME: ${DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       JAVA_OPTS: >-
@@ -56,4 +48,3 @@ services:
 
 volumes:
   postgres_data:
-  redis_data:

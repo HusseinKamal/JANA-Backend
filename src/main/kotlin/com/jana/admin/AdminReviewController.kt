@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+
+private fun Authentication.userId() = UUID.fromString(principal as String)
 
 @RestController
 @RequestMapping("/api/v1/admin/reviews")
@@ -41,8 +44,11 @@ class AdminReviewController(private val reviewService: ReviewService) {
 
     @Operation(summary = "Delete a review by ID")
     @DeleteMapping("/{reviewId}")
-    fun deleteReview(@PathVariable reviewId: UUID): ResponseEntity<Void> {
-        reviewService.adminDeleteReview(reviewId)
+    fun deleteReview(
+        auth: Authentication,
+        @PathVariable reviewId: UUID
+    ): ResponseEntity<Void> {
+        reviewService.adminDeleteReview(reviewId, auth.userId())
         return ResponseEntity.noContent().build()
     }
 }

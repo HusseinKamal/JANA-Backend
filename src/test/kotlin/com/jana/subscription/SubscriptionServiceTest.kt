@@ -1,5 +1,6 @@
 package com.jana.subscription
 
+import com.jana.audit.AuditLogService
 import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.common.ConflictException
@@ -23,6 +24,7 @@ class SubscriptionServiceTest {
     private lateinit var subscriptionPlanRepository: SubscriptionPlanRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var userRepository: UserRepository
+    private lateinit var auditLogService: AuditLogService
     private lateinit var subscriptionService: SubscriptionService
 
     @BeforeEach
@@ -30,10 +32,12 @@ class SubscriptionServiceTest {
         subscriptionPlanRepository    = mockk()
         studentSubscriptionRepository = mockk()
         userRepository                = mockk()
+        auditLogService               = mockk(relaxed = true)
         subscriptionService = SubscriptionService(
             subscriptionPlanRepository    = subscriptionPlanRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
-            userRepository                = userRepository
+            userRepository                = userRepository,
+            auditLogService               = auditLogService
         )
     }
 

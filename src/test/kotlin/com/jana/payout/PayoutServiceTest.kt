@@ -1,5 +1,6 @@
 package com.jana.payout
 
+import com.jana.audit.AuditLogService
 import com.jana.auth.User
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
@@ -34,6 +35,7 @@ class PayoutServiceTest {
     private lateinit var teacherRepository: TeacherRepository
     private lateinit var lessonRepository: LessonRepository
     private lateinit var bookingRepository: BookingRepository
+    private lateinit var auditLogService: AuditLogService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var payoutService: PayoutService
@@ -51,12 +53,14 @@ class PayoutServiceTest {
         teacherRepository = mockk()
         lessonRepository  = mockk()
         bookingRepository = mockk()
+        auditLogService   = mockk(relaxed = true)
 
         payoutService = PayoutService(
             payoutRepository  = payoutRepository,
             teacherRepository = teacherRepository,
             lessonRepository  = lessonRepository,
-            bookingRepository = bookingRepository
+            bookingRepository = bookingRepository,
+            auditLogService   = auditLogService
         )
     }
 

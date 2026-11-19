@@ -1,5 +1,7 @@
 package com.jana.review
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.auth.UserRepository
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
@@ -22,7 +24,8 @@ class ReviewService(
     private val lessonRepository: LessonRepository,
     private val bookingRepository: BookingRepository,
     private val userRepository: UserRepository,
-    private val teacherService: TeacherService
+    private val teacherService: TeacherService,
+    private val auditLogService: AuditLogService
 ) {
 
     fun getReviewsForTeacher(teacherProfileId: UUID, pageable: Pageable): Page<ReviewResponse> =
@@ -87,11 +90,17 @@ class ReviewService(
     }
 
     @Transactional
-    fun adminDeleteReview(reviewId: UUID) {
+    fun adminDeleteReview(reviewId: UUID, actorId: UUID? = null) {
         val review = reviewRepository.findById(reviewId)
             .orElseThrow { NotFoundException("Review not found") }
         val teacherProfileId = review.teacher.id!!
         reviewRepository.delete(review)
+        auditLogService.record(
+            actorId    = actorId,
+            action     = AuditAction.REVIEW_DELETED,
+            entityType = "Review",
+            entityId   = reviewId.toString()
+        )
         teacherService.recalculateAverageRating(teacherProfileId)
     }
 }

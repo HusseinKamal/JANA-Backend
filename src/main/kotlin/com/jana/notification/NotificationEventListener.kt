@@ -4,6 +4,7 @@ import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.event.TransactionPhase
 import org.springframework.transaction.event.TransactionalEventListener
@@ -24,7 +25,7 @@ class NotificationEventListener(
             .format(instant)
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun onBookingConfirmed(event: BookingConfirmedEvent) {
         try {
             // Reload from DB inside the new transaction so lazy associations can be accessed.
@@ -60,7 +61,7 @@ class NotificationEventListener(
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun onBookingCancelled(event: BookingCancelledEvent) {
         try {
             val booking = bookingRepository.findById(event.booking.id!!).orElse(null) ?: return
@@ -91,7 +92,7 @@ class NotificationEventListener(
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun onLessonStarted(event: LessonStartedEvent) {
         try {
             // Basic columns available on detached Lesson entity; no reload needed.
@@ -118,7 +119,7 @@ class NotificationEventListener(
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     fun onLessonCompleted(event: LessonCompletedEvent) {
         try {
             val lessonId    = event.lesson.id!!

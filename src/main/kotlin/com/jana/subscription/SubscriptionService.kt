@@ -1,5 +1,7 @@
 package com.jana.subscription
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
@@ -15,7 +17,8 @@ import java.util.UUID
 class SubscriptionService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
-    private val userRepository: UserRepository
+    private val userRepository: UserRepository,
+    private val auditLogService: AuditLogService
 ) {
 
     private val log = LoggerFactory.getLogger(SubscriptionService::class.java)
@@ -120,6 +123,18 @@ class SubscriptionService(
             status           = SubscriptionStatus.ACTIVE,
             remainingCredits = plan.lessonCredits
         )
-        return studentSubscriptionRepository.save(sub)
+        return studentSubscriptionRepository.save(sub).also { saved ->
+            auditLogService.record(
+                actorId    = studentId,
+                action     = AuditAction.SUBSCRIPTION_ACTIVATED,
+                entityType = "StudentSubscription",
+                entityId   = saved.id?.toString(),
+                newValue   = mapOf(
+                    "planId"   to planId.toString(),
+                    "planName" to plan.name,
+                    "credits"  to plan.lessonCredits
+                )
+            )
+        }
     }
 }

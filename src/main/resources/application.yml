@@ -3,7 +3,7 @@ spring:
     name: jana-backend
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:jana}}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:JANA}}
     username: ${SPRING_DATASOURCE_USERNAME:${DB_USER:jana}}
     password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:jana_dev}}
     driver-class-name: org.postgresql.Driver

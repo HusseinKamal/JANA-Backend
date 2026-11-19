@@ -1,5 +1,6 @@
 package com.jana.review
 
+import com.jana.audit.AuditLogService
 import com.jana.auth.User
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
@@ -33,6 +34,7 @@ class ReviewServiceTest {
     private lateinit var bookingRepository: BookingRepository
     private lateinit var userRepository: UserRepository
     private lateinit var teacherService: TeacherService
+    private lateinit var auditLogService: AuditLogService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var reviewService: ReviewService
@@ -51,13 +53,15 @@ class ReviewServiceTest {
         bookingRepository = mockk()
         userRepository = mockk()
         teacherService = mockk()
+        auditLogService = mockk(relaxed = true)
 
         reviewService = ReviewService(
             reviewRepository = reviewRepository,
             lessonRepository = lessonRepository,
             bookingRepository = bookingRepository,
             userRepository = userRepository,
-            teacherService = teacherService
+            teacherService = teacherService,
+            auditLogService = auditLogService
         )
     }
 

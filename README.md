@@ -216,6 +216,7 @@ Flyway runs automatically on startup. Migrations are in `src/main/resources/db/m
 | V12 | Reviews FK cascade fix — restrict lesson/user deletion when reviews exist |
 | V13 | Lesson materials — uploaded teaching resources attached to a lesson |
 | V14 | Teacher payouts — revenue_share_pct on teacher_profiles, teacher_payouts table |
+| V15 | Audit logs — immutable audit_logs table with actor/entity/action indexes |
 
 ---
 
@@ -266,6 +267,47 @@ The `LoginRateLimiter` component is **in-memory only**. It tracks failed login a
 
 ---
 
+## Audit Log
+
+Every critical write operation emits a tamper-resistant audit event stored in the `audit_logs` table. Logs are immutable (no update or delete endpoint is exposed).
+
+**Admin query endpoint:** `GET /api/v1/admin/audit-logs`
+
+| Query parameter | Type | Description |
+|---|---|---|
+| `actorId` | UUID | Filter by the user who triggered the action |
+| `action` | String | Filter by action constant (e.g. `LESSON_CREATED`) |
+| `entityType` | String | Filter by entity type (e.g. `Lesson`, `Booking`) |
+| `entityId` | String | Filter by specific entity ID |
+| `from` | ISO-8601 date-time | Filter events at or after this timestamp |
+| `to` | ISO-8601 date-time | Filter events at or before this timestamp |
+| `page` / `size` | Int | Pagination (default page=0, size=20) |
+
+**Captured events:**
+
+| Action | Trigger | Actor |
+|---|---|---|
+| `USER_ROLE_CHANGED` | Admin changes a user's role | Admin user |
+| `USER_STATUS_CHANGED` | Admin changes a user's status | Admin user |
+| `TEACHER_APPROVED` | Admin approves a teacher | Admin user |
+| `LESSON_CREATED` | Teacher creates a lesson | Teacher |
+| `LESSON_STARTED` | Teacher starts a lesson | Teacher |
+| `LESSON_COMPLETED` | Teacher marks lesson complete | Teacher |
+| `LESSON_CANCELLED` | Teacher cancels a lesson | Teacher |
+| `BOOKING_CONFIRMED` | Student books a lesson | Student |
+| `BOOKING_CANCELLED` | Student cancels a booking | Student |
+| `PAYMENT_PAID` | Webhook: payment confirmed | System |
+| `PAYMENT_FAILED` | Webhook: payment failed | System |
+| `PAYMENT_REFUNDED` | Webhook: payment refunded | System |
+| `SUBSCRIPTION_ACTIVATED` | Subscription activated after payment | System/Student |
+| `PAYOUT_CREATED` | Admin creates a manual payout | Admin user |
+| `PAYOUT_STATUS_CHANGED` | Admin updates payout status | Admin user |
+| `REVIEW_DELETED` | Admin deletes a review | Admin user |
+
+> **Future work:** When a revenue-share update endpoint is added to `AdminPayoutController`, it should emit a `TEACHER_REVENUE_SHARE_CHANGED` action with `old/newValue.revenueSharePct`.
+
+---
+
 ## Implementation Status
 
 | Phase | Description | Status |
@@ -282,3 +324,4 @@ The `LoginRateLimiter` component is **in-memory only**. It tracks failed login a
 | Phase 10 | Reviews (student review submission, teacher rating recalculation, admin moderation) | ✅ Done |
 | Phase 11 | Upload & Lesson Materials (file storage, materials management, AI context integration) | ✅ Done |
 | Phase 12 | Teacher Payouts & Earnings (revenue share, earnings calculation, manual payout management) | ✅ Done |
+| Phase 13 | Audit Logs (admin query API, all critical operations audited) | ✅ Done |

@@ -1,5 +1,7 @@
 package com.jana.payout
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
 import com.jana.booking.PaymentStatus
@@ -22,7 +24,8 @@ class PayoutService(
     private val payoutRepository: PayoutRepository,
     private val teacherRepository: TeacherRepository,
     private val lessonRepository: LessonRepository,
-    private val bookingRepository: BookingRepository
+    private val bookingRepository: BookingRepository,
+    private val auditLogService: AuditLogService
 ) {
 
     // ── Teacher-facing ────────────────────────────────────────────────────────
@@ -57,7 +60,7 @@ class PayoutService(
         payoutRepository.findAllByOrderByCreatedAtDesc(pageable).map { it.toResponse() }
 
     @Transactional
-    fun createPayout(request: CreatePayoutRequest): PayoutResponse {
+    fun createPayout(request: CreatePayoutRequest, actorId: UUID? = null): PayoutResponse {
         val teacher = teacherRepository.findById(request.teacherProfileId)
             .orElseThrow { NotFoundException("Teacher profile not found") }
 
@@ -71,18 +74,40 @@ class PayoutService(
             notes       = request.notes
         )
 
-        return payoutRepository.save(payout).toResponse()
+        val saved = payoutRepository.save(payout)
+        auditLogService.record(
+            actorId    = actorId,
+            action     = AuditAction.PAYOUT_CREATED,
+            entityType = "TeacherPayout",
+            entityId   = saved.id!!.toString(),
+            newValue   = mapOf(
+                "teacherId" to request.teacherProfileId.toString(),
+                "amount"    to request.amount.toString(),
+                "channel"   to (request.channel?.name ?: "BANK_TRANSFER")
+            )
+        )
+        return saved.toResponse()
     }
 
     @Transactional
-    fun updatePayoutStatus(payoutId: UUID, request: UpdatePayoutStatusRequest): PayoutResponse {
+    fun updatePayoutStatus(payoutId: UUID, request: UpdatePayoutStatusRequest, actorId: UUID? = null): PayoutResponse {
         val payout = payoutRepository.findById(payoutId)
             .orElseThrow { NotFoundException("Payout not found") }
 
+        val oldStatus = payout.status
         payout.status = request.status
         request.notes?.let { payout.notes = it }
 
-        return payoutRepository.save(payout).toResponse()
+        val saved = payoutRepository.save(payout)
+        auditLogService.record(
+            actorId    = actorId,
+            action     = AuditAction.PAYOUT_STATUS_CHANGED,
+            entityType = "TeacherPayout",
+            entityId   = payoutId.toString(),
+            oldValue   = mapOf("status" to oldStatus.name),
+            newValue   = mapOf("status" to request.status.name)
+        )
+        return saved.toResponse()
     }
 
     @Transactional(readOnly = true)

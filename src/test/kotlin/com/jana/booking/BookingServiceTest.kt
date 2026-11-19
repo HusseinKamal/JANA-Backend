@@ -1,5 +1,6 @@
 package com.jana.booking
 
+import com.jana.audit.AuditLogService
 import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
@@ -39,6 +40,7 @@ class BookingServiceTest {
     private lateinit var studentRepository: StudentRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var eventPublisher: ApplicationEventPublisher
+    private lateinit var auditLogService: AuditLogService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var bookingService: BookingService
@@ -62,6 +64,7 @@ class BookingServiceTest {
         studentRepository  = mockk()
         studentSubscriptionRepository = mockk()
         eventPublisher     = mockk()
+        auditLogService    = mockk(relaxed = true)
         every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         bookingService = BookingService(
@@ -71,7 +74,8 @@ class BookingServiceTest {
             teacherRepository             = teacherRepository,
             studentRepository             = studentRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
-            eventPublisher                = eventPublisher
+            eventPublisher                = eventPublisher,
+            auditLogService               = auditLogService
         )
     }
 

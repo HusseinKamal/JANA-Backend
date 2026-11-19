@@ -1,5 +1,7 @@
 package com.jana.payment
 
+import com.jana.audit.AuditAction
+import com.jana.audit.AuditLogService
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ForbiddenException
@@ -28,7 +30,8 @@ class PaymentService(
     private val subscriptionService: SubscriptionService,
     private val userRepository: UserRepository,
     private val paymentProperties: PaymentProperties,
-    private val eventPublisher: ApplicationEventPublisher
+    private val eventPublisher: ApplicationEventPublisher,
+    private val auditLogService: AuditLogService
 ) {
 
     private val log = LoggerFactory.getLogger(PaymentService::class.java)
@@ -141,6 +144,13 @@ class PaymentService(
                     payment.status = PaymentStatus.PAID
                     paymentRepository.save(payment)
                     activateSubscriptionFromPayment(payment)
+                    auditLogService.record(
+                        actorId    = null,
+                        action     = AuditAction.PAYMENT_PAID,
+                        entityType = "Payment",
+                        entityId   = payment.id!!.toString(),
+                        newValue   = mapOf("amount" to payment.amount.toString(), "currency" to payment.currency)
+                    )
                     // payment.user.id!! is lazy but accessible here (session still open within @Transactional handleWebhook)
                     eventPublisher.publishEvent(PaymentSuccessfulEvent(payment, payment.user.id!!))
                 }
@@ -148,6 +158,12 @@ class PaymentService(
             "payment.failed"  -> {
                 payment.status = PaymentStatus.FAILED
                 paymentRepository.save(payment)
+                auditLogService.record(
+                    actorId    = null,
+                    action     = AuditAction.PAYMENT_FAILED,
+                    entityType = "Payment",
+                    entityId   = payment.id!!.toString()
+                )
                 eventPublisher.publishEvent(PaymentFailedEvent(payment, payment.user.id!!))
             }
             // payment.refunded: provider-initiated refund received.
@@ -157,6 +173,12 @@ class PaymentService(
             "payment.refunded" -> {
                 payment.status = PaymentStatus.REFUNDED
                 paymentRepository.save(payment)
+                auditLogService.record(
+                    actorId    = null,
+                    action     = AuditAction.PAYMENT_REFUNDED,
+                    entityType = "Payment",
+                    entityId   = payment.id!!.toString()
+                )
                 log.info("Webhook: payment ${payment.id} marked REFUNDED — manual admin review required for subscription credits")
             }
             else -> log.info("Webhook: unhandled event type '${parsed.eventType}' for provider=$providerName")

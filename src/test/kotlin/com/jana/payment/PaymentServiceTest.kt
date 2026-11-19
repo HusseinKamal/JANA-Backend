@@ -1,5 +1,6 @@
 package com.jana.payment
 
+import com.jana.audit.AuditLogService
 import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
@@ -38,6 +39,7 @@ class PaymentServiceTest {
     private lateinit var userRepository: UserRepository
     private lateinit var paymentProperties: PaymentProperties
     private lateinit var eventPublisher: ApplicationEventPublisher
+    private lateinit var auditLogService: AuditLogService
 
     private lateinit var paymentService: PaymentService
 
@@ -59,6 +61,7 @@ class PaymentServiceTest {
             failureUrl = "http://localhost:8080/api/v1/payments/failed"
         )
         eventPublisher                = mockk()
+        auditLogService               = mockk(relaxed = true)
         every { eventPublisher.publishEvent(any<Any>()) } just runs
 
         paymentService = PaymentService(
@@ -71,7 +74,8 @@ class PaymentServiceTest {
             subscriptionService           = subscriptionService,
             userRepository                = userRepository,
             paymentProperties             = paymentProperties,
-            eventPublisher                = eventPublisher
+            eventPublisher                = eventPublisher,
+            auditLogService               = auditLogService
         )
     }
 

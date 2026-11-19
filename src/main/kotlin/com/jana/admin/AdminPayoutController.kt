@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.security.core.Authentication
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -25,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
+
+private fun Authentication.userId() = UUID.fromString(principal as String)
 
 @RestController
 @RequestMapping("/api/v1/admin/payouts")
@@ -49,16 +52,20 @@ class AdminPayoutController(
     @Operation(summary = "Create a manual payout for a teacher")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun createPayout(@Valid @RequestBody request: CreatePayoutRequest): ResponseEntity<PayoutResponse> =
-        ResponseEntity.status(HttpStatus.CREATED).body(payoutService.createPayout(request))
+    fun createPayout(
+        auth: Authentication,
+        @Valid @RequestBody request: CreatePayoutRequest
+    ): ResponseEntity<PayoutResponse> =
+        ResponseEntity.status(HttpStatus.CREATED).body(payoutService.createPayout(request, auth.userId()))
 
     @Operation(summary = "Update the status of a payout")
     @PutMapping("/{id}/status")
     fun updatePayoutStatus(
+        auth: Authentication,
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdatePayoutStatusRequest
     ): ResponseEntity<PayoutResponse> =
-        ResponseEntity.ok(payoutService.updatePayoutStatus(id, request))
+        ResponseEntity.ok(payoutService.updatePayoutStatus(id, request, auth.userId()))
 
     @Operation(summary = "Get earnings summary for a specific teacher (by profile ID)")
     @GetMapping("/teacher/{teacherProfileId}/earnings")
