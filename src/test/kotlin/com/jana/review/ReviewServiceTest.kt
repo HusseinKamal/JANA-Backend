@@ -40,6 +40,7 @@ class ReviewServiceTest {
     // ── Shared IDs ────────────────────────────────────────────────────────────
     private val studentUserId    = UUID.randomUUID()
     private val teacherProfileId = UUID.randomUUID()
+    private val teacherUserUUID  = UUID.randomUUID()   // teacher's user-account ID, never equals studentUserId
     private val lessonId         = UUID.randomUUID()
     private val reviewId         = UUID.randomUUID()
 
@@ -62,9 +63,14 @@ class ReviewServiceTest {
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private fun buildTeacherMock(id: UUID = teacherProfileId): TeacherProfile =
+    /**
+     * Build a TeacherProfile mock with a stubbed profile ID and user-account ID.
+     * [userUid] defaults to [teacherUserUUID], which is always different from [studentUserId].
+     */
+    private fun buildTeacherMock(id: UUID = teacherProfileId, userUid: UUID = teacherUserUUID): TeacherProfile =
         mockk<TeacherProfile>().also { t ->
-            every { t.id } returns id
+            every { t.id }     returns id
+            every { t.userId } returns userUid
         }
 
     private fun buildStudentMock(): User = mockk<User>().also { u ->
@@ -162,6 +168,29 @@ class ReviewServiceTest {
     }
 
     @Test
+    fun submitReview_selfReview_throwsForbidden() {
+        // Teacher whose user-account ID matches the student — explicit self-review guard
+        val selfTeacher = mockk<TeacherProfile>().also { t ->
+            every { t.id }     returns teacherProfileId
+            every { t.userId } returns studentUserId   // same person as the submitting student
+        }
+        val lesson = mockk<Lesson>().also { l ->
+            every { l.id }      returns lessonId
+            every { l.title }   returns "Test Lesson"
+            every { l.status }  returns LessonStatus.COMPLETED
+            every { l.teacher } returns selfTeacher
+        }
+        val request = SubmitReviewRequest(lessonId = lessonId, rating = 5)
+
+        every { lessonRepository.findById(lessonId) } returns Optional.of(lesson)
+
+        val ex = assertThrows<ForbiddenException> {
+            reviewService.submitReview(studentUserId, teacherProfileId, request)
+        }
+        assert(ex.message?.contains("own lesson") == true)
+    }
+
+    @Test
     fun submitReview_studentNotEnrolled_throwsForbidden() {
         val lesson  = buildLessonMock()
         val request = SubmitReviewRequest(lessonId = lessonId, rating = 4)
@@ -199,9 +228,9 @@ class ReviewServiceTest {
         val teacher = buildTeacherMock()
         val review  = buildReviewMock(lesson, student, teacher)
 
-        every { reviewRepository.findById(reviewId) }                           returns Optional.of(review)
-        every { reviewRepository.delete(review) }                               just runs
-        every { teacherService.recalculateAverageRating(teacherProfileId) }     just runs
+        every { reviewRepository.findById(reviewId) }                       returns Optional.of(review)
+        every { reviewRepository.delete(review) }                           just runs
+        every { teacherService.recalculateAverageRating(teacherProfileId) } just runs
 
         reviewService.adminDeleteReview(reviewId)
 

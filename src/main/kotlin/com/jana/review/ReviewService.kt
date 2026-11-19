@@ -51,21 +51,25 @@ class ReviewService(
         if (lesson.status != LessonStatus.COMPLETED)
             throw BadRequestException("Can only review completed lessons")
 
-        // 4. Student must have a non-cancelled booking (CONFIRMED or ATTENDED)
+        // 4. Explicit self-review guard
+        if (lesson.teacher.userId == studentUserId)
+            throw ForbiddenException("Cannot review your own lesson")
+
+        // 5. Student must have a non-cancelled booking (CONFIRMED or ATTENDED)
         if (!bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(
                 req.lessonId, studentUserId, BookingStatus.CANCELLED
             )
         ) throw ForbiddenException("You were not enrolled in this lesson")
 
-        // 5. Duplicate review guard
+        // 6. Duplicate review guard
         if (reviewRepository.existsByStudentIdAndLessonId(studentUserId, req.lessonId))
             throw ConflictException("You have already reviewed this lesson")
 
-        // 6. Load student
+        // 7. Load student
         val student = userRepository.findById(studentUserId)
             .orElseThrow { NotFoundException("Student not found") }
 
-        // 7. Save review
+        // 8. Save review
         val review = reviewRepository.save(
             Review(
                 lesson  = lesson,
@@ -76,7 +80,7 @@ class ReviewService(
             )
         )
 
-        // 8. Recalculate teacher average rating
+        // 9. Recalculate teacher average rating
         teacherService.recalculateAverageRating(teacherProfileId)
 
         return review.toResponse()

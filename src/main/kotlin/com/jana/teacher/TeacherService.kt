@@ -170,7 +170,7 @@ class TeacherService(
         val avg = reviewRepository.avgRatingByTeacher(teacherProfileId)
         profile.averageRating = avg?.let {
             BigDecimal(it).setScale(2, RoundingMode.HALF_UP)
-        }
+        } ?: BigDecimal.ZERO.setScale(2)
         teacherRepository.save(profile)
     }
 
