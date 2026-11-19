@@ -103,9 +103,11 @@ class PaymentService(
             return
         }
 
-        // Idempotency check
-        if (webhookEventRepository.existsByProviderAndEventId(providerName, parsed.eventId)) {
-            log.info("Duplicate webhook event: provider=$providerName eventId=${parsed.eventId}")
+        // Idempotency check — only skip events that were SUCCESSFULLY processed (processed=true).
+        // A row with processed=false means the outer transaction rolled back after the REQUIRES_NEW
+        // commit; treating that row as "already done" would permanently block retries.
+        if (webhookEventRepository.existsByProviderAndEventIdAndProcessed(providerName, parsed.eventId, true)) {
+            log.info("Duplicate webhook event (already processed): provider=$providerName eventId=${parsed.eventId}")
             return
         }
 
@@ -140,6 +142,15 @@ class PaymentService(
             "payment.failed"  -> {
                 payment.status = PaymentStatus.FAILED
                 paymentRepository.save(payment)
+            }
+            // payment.refunded: provider-initiated refund received.
+            // The subscription is NOT automatically cancelled here because the student
+            // may have already consumed credits; a manual admin review is required.
+            // Deferred to a future billing phase — only the payment record is updated.
+            "payment.refunded" -> {
+                payment.status = PaymentStatus.REFUNDED
+                paymentRepository.save(payment)
+                log.info("Webhook: payment ${payment.id} marked REFUNDED — manual admin review required for subscription credits")
             }
             else -> log.info("Webhook: unhandled event type '${parsed.eventType}' for provider=$providerName")
         }

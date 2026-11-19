@@ -12,6 +12,14 @@ interface PaymentRepository : JpaRepository<Payment, UUID> {
 }
 
 interface WebhookEventRepository : JpaRepository<WebhookEvent, UUID> {
-    fun existsByProviderAndEventId(provider: String, eventId: String): Boolean
+    /**
+     * Returns true only when a row with the given (provider, eventId) pair has
+     * already been successfully processed (processed = true). A row left with
+     * processed = false (outer-transaction rolled back) must NOT short-circuit
+     * retries — that is why we include the processed flag in the check.
+     */
+    fun existsByProviderAndEventIdAndProcessed(
+        provider: String, eventId: String, processed: Boolean
+    ): Boolean
     fun findByProviderAndEventId(provider: String, eventId: String): Optional<WebhookEvent>
 }

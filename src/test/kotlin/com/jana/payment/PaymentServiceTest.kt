@@ -155,7 +155,7 @@ class PaymentServiceTest {
         }
 
         every { paymentProvider.verifyAndParseWebhook(any(), any()) }         returns parsed
-        every { webhookEventRepository.existsByProviderAndEventId("MOCK", eventId) } returns false
+        every { webhookEventRepository.existsByProviderAndEventIdAndProcessed("MOCK", eventId, true) } returns false
         every { webhookEventRecorder.record("MOCK", eventId, "payment.success") } returns
             WebhookEvent(provider = "MOCK", eventId = eventId, eventType = "payment.success")
         every { webhookEventRepository.save(any()) }                           answers { firstArg() }
@@ -184,7 +184,7 @@ class PaymentServiceTest {
         )
 
         every { paymentProvider.verifyAndParseWebhook(any(), any()) }              returns parsed
-        every { webhookEventRepository.existsByProviderAndEventId("MOCK", "EVT-DUP") } returns true
+        every { webhookEventRepository.existsByProviderAndEventIdAndProcessed("MOCK", "EVT-DUP", true) } returns true
 
         paymentService.handleWebhook("MOCK", "{}", emptyMap())
 
@@ -199,7 +199,7 @@ class PaymentServiceTest {
 
         paymentService.handleWebhook("MOCK", "{}", emptyMap())
 
-        verify(exactly = 0) { webhookEventRepository.existsByProviderAndEventId(any(), any()) }
+        verify(exactly = 0) { webhookEventRepository.existsByProviderAndEventIdAndProcessed(any(), any(), any()) }
         verify(exactly = 0) { paymentRepository.findByProviderTransactionId(any()) }
     }
 
@@ -217,7 +217,7 @@ class PaymentServiceTest {
         )
 
         every { paymentProvider.verifyAndParseWebhook(any(), any()) }             returns parsed
-        every { webhookEventRepository.existsByProviderAndEventId("MOCK", eventId) } returns false
+        every { webhookEventRepository.existsByProviderAndEventIdAndProcessed("MOCK", eventId, true) } returns false
         every { webhookEventRecorder.record("MOCK", eventId, "payment.success") } returns
             WebhookEvent(provider = "MOCK", eventId = eventId, eventType = "payment.success")
         every { webhookEventRepository.save(any()) }                              answers { firstArg() }
