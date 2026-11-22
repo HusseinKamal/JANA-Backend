@@ -8,6 +8,7 @@ import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.teacher.TeacherRepository
@@ -44,6 +45,7 @@ class AuthServiceTest {
     private lateinit var emailVerificationTokenRepository: EmailVerificationTokenRepository
     private lateinit var studentRepository: StudentRepository
     private lateinit var teacherRepository: TeacherRepository
+    private lateinit var parentProfileRepository: ParentProfileRepository
     private lateinit var passwordEncoder: PasswordEncoder
     private lateinit var jwtService: JwtService
     private lateinit var mailProperties: MailProperties
@@ -59,6 +61,7 @@ class AuthServiceTest {
         emailVerificationTokenRepository = mockk()
         studentRepository                = mockk()
         teacherRepository                = mockk()
+        parentProfileRepository          = mockk(relaxed = true)
         passwordEncoder                  = mockk()
         jwtService                       = mockk()
         mailProperties                   = MailProperties(
@@ -80,6 +83,7 @@ class AuthServiceTest {
             emailVerificationTokenRepository = emailVerificationTokenRepository,
             studentRepository                = studentRepository,
             teacherRepository                = teacherRepository,
+            parentProfileRepository          = parentProfileRepository,
             passwordEncoder                  = passwordEncoder,
             jwtService                       = jwtService,
             jwtProperties                    = testJwtProperties,

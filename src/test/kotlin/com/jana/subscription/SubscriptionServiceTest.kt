@@ -5,6 +5,7 @@ import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.common.ConflictException
 import com.jana.common.NotFoundException
+import com.jana.teacher.TeacherRepository
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -24,6 +25,7 @@ class SubscriptionServiceTest {
     private lateinit var subscriptionPlanRepository: SubscriptionPlanRepository
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var userRepository: UserRepository
+    private lateinit var teacherRepository: TeacherRepository
     private lateinit var auditLogService: AuditLogService
     private lateinit var subscriptionService: SubscriptionService
 
@@ -32,11 +34,13 @@ class SubscriptionServiceTest {
         subscriptionPlanRepository    = mockk()
         studentSubscriptionRepository = mockk()
         userRepository                = mockk()
+        teacherRepository             = mockk()
         auditLogService               = mockk(relaxed = true)
         subscriptionService = SubscriptionService(
             subscriptionPlanRepository    = subscriptionPlanRepository,
             studentSubscriptionRepository = studentSubscriptionRepository,
             userRepository                = userRepository,
+            teacherRepository             = teacherRepository,
             auditLogService               = auditLogService
         )
     }

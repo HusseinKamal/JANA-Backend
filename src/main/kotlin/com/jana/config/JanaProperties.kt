@@ -69,3 +69,14 @@ data class AiProperties(
     val maxMessageLength: Int = 4000,
     val maxContextMessages: Int = 20
 )
+
+/** S3-compatible object storage configuration. Active when profile=s3. */
+@ConfigurationProperties(prefix = "jana.storage.s3")
+data class S3Properties(
+    val bucket: String = "",
+    val region: String = "us-east-1",
+    /** Optional endpoint override for MinIO or other S3-compatible providers. */
+    val endpoint: String = "",
+    val accessKey: String = "",
+    val secretKey: String = ""
+)

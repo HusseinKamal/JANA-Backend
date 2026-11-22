@@ -37,6 +37,7 @@ class LearningAssistantServiceImplTest {
     private lateinit var geminiClient: GeminiClient
     private lateinit var aiProperties: AiProperties
     private lateinit var lessonMaterialService: LessonMaterialService
+    private lateinit var rateLimitService: RateLimitService
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var service: LearningAssistantServiceImpl
@@ -45,7 +46,6 @@ class LearningAssistantServiceImplTest {
     private val studentId        = UUID.randomUUID()
     private val conversationId   = UUID.randomUUID()
     private val lessonId         = UUID.randomUUID()
-    private val anotherStudentId = UUID.randomUUID()
 
     @BeforeEach
     fun setUp() {
@@ -58,6 +58,10 @@ class LearningAssistantServiceImplTest {
         geminiClient                  = mockk()
         aiProperties                  = buildAiProperties()
         lessonMaterialService         = mockk()
+        rateLimitService              = mockk()
+
+        // Default: rate limit allows all requests
+        every { rateLimitService.checkAndIncrement(any(), any()) } returns true
 
         service = LearningAssistantServiceImpl(
             aiConversationRepository      = aiConversationRepository,
@@ -68,7 +72,8 @@ class LearningAssistantServiceImplTest {
             studentSubscriptionRepository = studentSubscriptionRepository,
             geminiClient                  = geminiClient,
             aiProperties                  = aiProperties,
-            lessonMaterialService         = lessonMaterialService
+            lessonMaterialService         = lessonMaterialService,
+            rateLimitService              = rateLimitService
         )
     }
 
@@ -200,7 +205,6 @@ class LearningAssistantServiceImplTest {
         }
 
         every { aiConversationRepository.findByIdAndStudentId(conversationId, studentId) } returns Optional.of(conversation)
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) }       returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) }     returns emptyList()
         every { aiMessageRepository.findAllByConversationIdOrderByCreatedAtAsc(conversationId) } returns emptyList()
         every { studentRepository.findByUserId(studentId) }     returns Optional.of(buildStudentProfile())
@@ -235,7 +239,6 @@ class LearningAssistantServiceImplTest {
         }
 
         every { aiConversationRepository.findByIdAndStudentId(conversationId, studentId) } returns Optional.of(conversation)
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) }       returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) }     returns emptyList()
         every { aiMessageRepository.findAllByConversationIdOrderByCreatedAtAsc(conversationId) } returns emptyList()
         every { studentRepository.findByUserId(studentId) }  returns Optional.of(buildStudentProfile())
@@ -255,8 +258,9 @@ class LearningAssistantServiceImplTest {
         val conversation = buildConversation()
 
         every { aiConversationRepository.findByIdAndStudentId(conversationId, studentId) } returns Optional.of(conversation)
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) }       returns 5L  // == freeDailyLimit=5
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) }     returns emptyList()
+        // Rate limiter reports limit exceeded
+        every { rateLimitService.checkAndIncrement(studentId, aiProperties.freeDailyLimit) } returns false
 
         val ex = assertThrows<BadRequestException> {
             service.sendMessage(conversationId, studentId, SendMessageRequest("Question"))
@@ -293,9 +297,9 @@ class LearningAssistantServiceImplTest {
         }
 
         every { aiConversationRepository.findByIdAndStudentId(conversationId, studentId) } returns Optional.of(conversation)
-        // 10 messages today — above free limit (5) but below subscribed limit (20)
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) }       returns 10L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) }     returns listOf(subscription)
+        // Subscribed limit applies — rate limiter allows
+        every { rateLimitService.checkAndIncrement(studentId, aiProperties.subscribedDailyLimit) } returns true
         every { aiMessageRepository.findAllByConversationIdOrderByCreatedAtAsc(conversationId) } returns emptyList()
         every { studentRepository.findByUserId(studentId) }     returns Optional.of(buildStudentProfile())
         every { geminiClient.chatWithUsage(any(), any()) }       returns GeminiClient.GeminiResponse("Answer", 10)
@@ -351,7 +355,6 @@ class LearningAssistantServiceImplTest {
                 lessonId, studentId, BookingStatus.CONFIRMED
             )
         } returns true
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) } returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) } returns emptyList()
         every { studentRepository.findByUserId(studentId) } returns Optional.of(profile)
         every { lessonMaterialService.getMaterialsForAiContext(lessonId) } returns emptyList()
@@ -396,7 +399,6 @@ class LearningAssistantServiceImplTest {
                 lessonId, studentId, BookingStatus.CONFIRMED
             )
         } returns true
-        every { aiMessageRepository.countTodayUserMessages(studentId, any(), any()) } returns 0L
         every { studentSubscriptionRepository.findActiveByStudentId(studentId, any()) } returns emptyList()
         every { studentRepository.findByUserId(studentId) } returns Optional.of(profile)
         every { lessonMaterialService.getMaterialsForAiContext(lessonId) } returns emptyList()

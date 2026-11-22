@@ -114,6 +114,15 @@ jana:
   scheduler:
     lesson-reminder-interval-ms: ${LESSON_REMINDER_INTERVAL_MS:300000}
 
+  # ── S3-compatible object storage (active when SPRING_PROFILES_ACTIVE=s3) ───
+  storage:
+    s3:
+      bucket:     ${S3_BUCKET:}
+      region:     ${S3_REGION:us-east-1}
+      endpoint:   ${S3_ENDPOINT:}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+
 # ── Actuator ─────────────────────────────────────────────────────
 management:
   endpoints:

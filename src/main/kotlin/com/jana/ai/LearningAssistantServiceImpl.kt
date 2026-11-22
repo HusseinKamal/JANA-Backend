@@ -15,7 +15,6 @@ import com.jana.upload.LessonMaterialService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Service
@@ -28,7 +27,8 @@ class LearningAssistantServiceImpl(
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val geminiClient: GeminiClient,
     private val aiProperties: AiProperties,
-    private val lessonMaterialService: LessonMaterialService
+    private val lessonMaterialService: LessonMaterialService,
+    private val rateLimitService: RateLimitService
 ) : LearningAssistantService {
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -272,15 +272,11 @@ class LearningAssistantServiceImpl(
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private fun checkRateLimit(studentId: UUID) {
-        val startOfDay = Instant.now().truncatedTo(ChronoUnit.DAYS)
-        val endOfDay   = startOfDay.plus(1, ChronoUnit.DAYS)
-        val count      = aiMessageRepository.countTodayUserMessages(studentId, startOfDay, endOfDay)
-
         val isSubscribed = studentSubscriptionRepository.findActiveByStudentId(studentId, Instant.now())
             .firstOrNull() != null
         val limit = if (isSubscribed) aiProperties.subscribedDailyLimit else aiProperties.freeDailyLimit
 
-        if (count >= limit) {
+        if (!rateLimitService.checkAndIncrement(studentId, limit)) {
             val resetMsg = if (isSubscribed)
                 "Limit resets at midnight UTC."
             else

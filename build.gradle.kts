@@ -52,6 +52,10 @@ dependencies {
     // Firebase Admin SDK (FCM push notifications)
     implementation("com.google.firebase:firebase-admin:9.3.0")
 
+    // AWS SDK v2 (S3-compatible object storage, active when profile=s3)
+    implementation("software.amazon.awssdk:s3:2.26.12")
+    implementation("software.amazon.awssdk:s3-transfer-manager:2.26.12")
+
     // API documentation
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:2.6.0")
 

@@ -2,6 +2,7 @@ package com.jana.zoom
 
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
+import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
@@ -10,6 +11,7 @@ import com.jana.config.ZoomProperties
 import com.jana.lesson.Lesson
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
+import com.jana.student.StudentRepository
 import com.jana.teacher.TeacherProfile
 import io.mockk.every
 import io.mockk.just
@@ -34,6 +36,9 @@ class ZoomMeetingServiceImplTest {
     private lateinit var zoomMeetingRepository: ZoomMeetingRepository
     private lateinit var lessonRepository: LessonRepository
     private lateinit var bookingRepository: BookingRepository
+    private lateinit var attendanceRepository: LessonAttendanceRepository
+    private lateinit var userRepository: UserRepository
+    private lateinit var studentRepository: StudentRepository
     private lateinit var props: ZoomProperties
 
     // ── SUT ───────────────────────────────────────────────────────────────────
@@ -52,6 +57,9 @@ class ZoomMeetingServiceImplTest {
         zoomMeetingRepository = mockk()
         lessonRepository      = mockk()
         bookingRepository     = mockk()
+        attendanceRepository  = mockk(relaxed = true)
+        userRepository        = mockk(relaxed = true)
+        studentRepository     = mockk(relaxed = true)
         props = ZoomProperties(
             accountId           = "acct",
             clientId            = "cid",
@@ -68,6 +76,9 @@ class ZoomMeetingServiceImplTest {
             zoomMeetingRepository = zoomMeetingRepository,
             lessonRepository      = lessonRepository,
             bookingRepository     = bookingRepository,
+            attendanceRepository  = attendanceRepository,
+            userRepository        = userRepository,
+            studentRepository     = studentRepository,
             props                 = props
         )
     }
