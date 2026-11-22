@@ -1,0 +1,44 @@
+package com.jana.subscription
+
+import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
+import java.time.Instant
+import java.util.Optional
+import java.util.UUID
+
+interface SubscriptionPlanRepository : JpaRepository<SubscriptionPlan, UUID> {
+    fun findAllByStatus(status: PlanStatus): List<SubscriptionPlan>
+    fun findAllByOrderByPriceAsc(): List<SubscriptionPlan>
+    fun existsByNameIgnoreCase(name: String): Boolean
+}
+
+interface StudentSubscriptionRepository : JpaRepository<StudentSubscription, UUID> {
+
+    /**
+     * Returns all ACTIVE subscriptions for a student whose endAt is after [now],
+     * ordered by endAt descending (most recently expiring last).
+     * Callers must call .firstOrNull() to get the single "current" subscription.
+     * Returning a List instead of Optional avoids a NonUniqueResultException if
+     * duplicate active rows somehow exist.
+     */
+    @Query("""
+        SELECT s FROM StudentSubscription s
+        WHERE s.student.id = :studentId
+          AND s.status = 'ACTIVE'
+          AND s.endAt > :now
+        ORDER BY s.endAt DESC
+    """)
+    fun findActiveByStudentId(
+        @Param("studentId") studentId: UUID,
+        @Param("now") now: Instant
+    ): List<StudentSubscription>
+
+    fun findAllByStudentIdOrderByCreatedAtDesc(studentId: UUID): List<StudentSubscription>
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM StudentSubscription s WHERE s.id = :id")
+    fun findByIdForUpdate(@Param("id") id: UUID): Optional<StudentSubscription>
+}

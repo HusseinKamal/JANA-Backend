@@ -10,6 +10,7 @@ import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
 import com.jana.lesson.LessonType
 import com.jana.student.StudentRepository
+import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import io.mockk.every
@@ -33,6 +34,7 @@ class BookingServiceTest {
     private lateinit var userRepository: UserRepository
     private lateinit var teacherRepository: TeacherRepository
     private lateinit var studentRepository: StudentRepository
+    private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
 
     // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var bookingService: BookingService
@@ -54,13 +56,15 @@ class BookingServiceTest {
         userRepository     = mockk()
         teacherRepository  = mockk()
         studentRepository  = mockk()
+        studentSubscriptionRepository = mockk()
 
         bookingService = BookingService(
-            bookingRepository  = bookingRepository,
-            lessonRepository   = lessonRepository,
-            userRepository     = userRepository,
-            teacherRepository  = teacherRepository,
-            studentRepository  = studentRepository
+            bookingRepository             = bookingRepository,
+            lessonRepository              = lessonRepository,
+            userRepository                = userRepository,
+            teacherRepository             = teacherRepository,
+            studentRepository             = studentRepository,
+            studentSubscriptionRepository = studentSubscriptionRepository
         )
     }
 

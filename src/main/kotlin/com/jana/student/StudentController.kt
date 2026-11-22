@@ -2,6 +2,8 @@ package com.jana.student
 
 import com.jana.booking.BookingResponse
 import com.jana.booking.BookingService
+import com.jana.subscription.SubscriptionResponse
+import com.jana.subscription.SubscriptionService
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
@@ -25,7 +27,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @Tag(name = "Students")
 class StudentController(
     private val studentService: StudentService,
-    private val bookingService: BookingService
+    private val bookingService: BookingService,
+    private val subscriptionService: SubscriptionService
 ) {
 
     @Operation(summary = "Get the authenticated student's profile")
@@ -62,4 +65,10 @@ class StudentController(
         @RequestParam(defaultValue = "20") size: Int
     ): ResponseEntity<Page<BookingResponse>> =
         ResponseEntity.ok(bookingService.getUpcomingLessons(auth.userId(), PageRequest.of(page, size)))
+
+    @Operation(summary = "Get the authenticated student's active subscription")
+    @GetMapping("/me/subscriptions")
+    @PreAuthorize("hasRole('STUDENT')")
+    fun getMySubscription(auth: Authentication): ResponseEntity<SubscriptionResponse?> =
+        ResponseEntity.ok(subscriptionService.getMySubscription(auth.userId()))
 }

@@ -55,3 +55,9 @@ data class GeminiProperties(
 data class CorsProperties(
     val allowedOrigins: List<String> = listOf("*")
 )
+
+@ConfigurationProperties(prefix = "jana.payment")
+data class PaymentProperties(
+    val successUrl: String = "http://localhost:8080/api/v1/payments/mock-callback",
+    val failureUrl: String  = "http://localhost:8080/api/v1/payments/failed"
+)

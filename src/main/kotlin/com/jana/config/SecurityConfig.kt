@@ -75,13 +75,15 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.GET, "/api/v1/lessons").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/lessons/{id}").permitAll()
                     // Subscription plans (read-only)
-                    .requestMatchers(HttpMethod.GET, "/api/v1/subscription-plans").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/api/v1/subscription-plans/**").permitAll()
                     // API docs / Swagger
                     .requestMatchers("/docs/**", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                     // Uploaded files
                     .requestMatchers("/files/**").permitAll()
                     // Payment webhooks
                     .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhooks/**").permitAll()
+                    // Mock payment callback (dev profile only, but security rule is harmless in prod)
+                    .requestMatchers(HttpMethod.GET, "/api/v1/payments/mock-callback").permitAll()
                     // Zoom webhooks
                     .requestMatchers(HttpMethod.POST, "/api/v1/zoom/webhooks").permitAll()
                     // Actuator health

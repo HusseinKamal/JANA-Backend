@@ -8,11 +8,14 @@ import com.jana.common.NotFoundException
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
 import com.jana.student.StudentRepository
+import com.jana.subscription.StudentSubscription
+import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.teacher.TeacherRepository
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
@@ -22,7 +25,8 @@ class BookingService(
     private val lessonRepository: LessonRepository,
     private val userRepository: UserRepository,
     private val teacherRepository: TeacherRepository,
-    private val studentRepository: StudentRepository
+    private val studentRepository: StudentRepository,
+    private val studentSubscriptionRepository: StudentSubscriptionRepository
 ) {
 
     @Transactional
@@ -49,6 +53,27 @@ class BookingService(
         if (lesson.enrolledCount >= lesson.capacity)
             throw ConflictException("Lesson is fully booked")
 
+        // ── Subscription / credit entitlement ─────────────────────────────────
+        val paymentStatus: PaymentStatus
+        var lockedSub: StudentSubscription? = null
+
+        if (lesson.price > BigDecimal.ZERO) {
+            val activeSubs = studentSubscriptionRepository.findActiveByStudentId(
+                studentUserId, Instant.now()
+            )
+            val activeSub = activeSubs.firstOrNull()
+                ?: throw BadRequestException(
+                    "No active subscription with available credits. Please subscribe to a plan."
+                )
+            lockedSub = studentSubscriptionRepository.findByIdForUpdate(activeSub.id!!)
+                .orElseThrow { NotFoundException("Subscription not found") }
+            if (lockedSub.remainingCredits <= 0)
+                throw BadRequestException("Your subscription has no remaining lesson credits.")
+            paymentStatus = PaymentStatus.PAID
+        } else {
+            paymentStatus = PaymentStatus.WAIVED
+        }
+
         lesson.enrolledCount += 1
         lessonRepository.save(lesson)
 
@@ -56,10 +81,18 @@ class BookingService(
             lesson        = lesson,
             student       = user,
             status        = BookingStatus.CONFIRMED,
-            paymentStatus = PaymentStatus.PENDING,
+            paymentStatus = paymentStatus,
             bookedAt      = Instant.now()
         )
-        return bookingRepository.save(booking).toResponse()
+        val saved = bookingRepository.save(booking)
+
+        // Decrement credit after booking is committed (under pessimistic lock)
+        if (lockedSub != null) {
+            lockedSub.remainingCredits -= 1
+            studentSubscriptionRepository.save(lockedSub)
+        }
+
+        return saved.toResponse()
     }
 
     @Transactional(readOnly = true)
@@ -107,6 +140,27 @@ class BookingService(
             .orElseThrow { NotFoundException("Lesson not found") }
         lesson.enrolledCount = maxOf(0, lesson.enrolledCount - 1)
         lessonRepository.save(lesson)
+
+        // ── Credit refund on cancellation ─────────────────────────────────────
+        if (booking.paymentStatus == PaymentStatus.PAID) {
+            val activeSubs = studentSubscriptionRepository.findActiveByStudentId(
+                booking.student.id!!, Instant.now()
+            )
+            val currentSub = activeSubs.firstOrNull()
+            if (currentSub != null) {
+                val lockedSub = studentSubscriptionRepository.findByIdForUpdate(currentSub.id!!)
+                    .orElse(null)
+                if (lockedSub != null) {
+                    lockedSub.remainingCredits = minOf(
+                        lockedSub.remainingCredits + 1,
+                        lockedSub.plan.lessonCredits
+                    )
+                    studentSubscriptionRepository.save(lockedSub)
+                }
+            }
+            // If no active subscription exists at cancellation time, credit is not refunded
+            // (subscription may have expired; this is by design).
+        }
 
         return booking.toResponse()
     }
