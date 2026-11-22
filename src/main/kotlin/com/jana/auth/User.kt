@@ -7,7 +7,7 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import jakarta.persistence.Table
 
-enum class UserRole { STUDENT, TEACHER, ADMIN }
+enum class UserRole { STUDENT, TEACHER, ADMIN, PARENT }
 enum class UserStatus { ACTIVE, SUSPENDED, DELETED }
 enum class AuthProvider { LOCAL, GOOGLE }
 

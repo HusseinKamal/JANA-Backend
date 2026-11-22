@@ -13,6 +13,8 @@ interface SubscriptionPlanRepository : JpaRepository<SubscriptionPlan, UUID> {
     fun findAllByStatus(status: PlanStatus): List<SubscriptionPlan>
     fun findAllByOrderByPriceAsc(): List<SubscriptionPlan>
     fun existsByNameIgnoreCase(name: String): Boolean
+    fun findAllByTeacherIdAndStatus(teacherId: UUID, status: PlanStatus): List<SubscriptionPlan>
+    fun findAllByTeacherId(teacherId: UUID): List<SubscriptionPlan>
 }
 
 interface StudentSubscriptionRepository : JpaRepository<StudentSubscription, UUID> {

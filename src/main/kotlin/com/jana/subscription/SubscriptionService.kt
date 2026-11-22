@@ -6,6 +6,7 @@ import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.NotFoundException
+import com.jana.teacher.TeacherRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -18,15 +19,22 @@ class SubscriptionService(
     private val subscriptionPlanRepository: SubscriptionPlanRepository,
     private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val userRepository: UserRepository,
+    private val teacherRepository: TeacherRepository,
     private val auditLogService: AuditLogService
 ) {
 
     private val log = LoggerFactory.getLogger(SubscriptionService::class.java)
 
-    fun getAllActivePlans(): List<PlanResponse> =
-        subscriptionPlanRepository.findAllByStatus(PlanStatus.ACTIVE)
-            .sortedBy { it.price }
-            .map { it.toResponse() }
+    fun getAllActivePlans(teacherId: UUID? = null): List<PlanResponse> =
+        if (teacherId != null) {
+            subscriptionPlanRepository.findAllByTeacherIdAndStatus(teacherId, PlanStatus.ACTIVE)
+                .sortedBy { it.price }
+                .map { it.toResponse() }
+        } else {
+            subscriptionPlanRepository.findAllByStatus(PlanStatus.ACTIVE)
+                .sortedBy { it.price }
+                .map { it.toResponse() }
+        }
 
     fun getAllPlans(): List<PlanResponse> =
         subscriptionPlanRepository.findAllByOrderByPriceAsc().map { it.toResponse() }
@@ -40,6 +48,11 @@ class SubscriptionService(
     fun createPlan(req: CreatePlanRequest): PlanResponse {
         if (subscriptionPlanRepository.existsByNameIgnoreCase(req.name))
             throw ConflictException("A plan with this name already exists")
+
+        val teacher = req.teacherId?.let {
+            teacherRepository.findById(it).orElseThrow { NotFoundException("Teacher not found") }
+        }
+
         val plan = subscriptionPlanRepository.save(
             SubscriptionPlan(
                 name          = req.name.trim(),
@@ -47,7 +60,8 @@ class SubscriptionService(
                 price         = req.price,
                 currency      = req.currency,
                 durationDays  = req.durationDays,
-                lessonCredits = req.lessonCredits
+                lessonCredits = req.lessonCredits,
+                teacher       = teacher
             )
         )
         return plan.toResponse()

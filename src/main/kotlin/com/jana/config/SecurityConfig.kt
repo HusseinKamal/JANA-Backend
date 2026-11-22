@@ -76,6 +76,8 @@ class SecurityConfig(
                     .requestMatchers(HttpMethod.GET, "/api/v1/lessons/{id}").permitAll()
                     // Subscription plans (read-only)
                     .requestMatchers(HttpMethod.GET, "/api/v1/subscription-plans/**").permitAll()
+                    // Teacher branding (public read)
+                    .requestMatchers(HttpMethod.GET, "/api/v1/branding/**").permitAll()
                     // API docs / Swagger
                     .requestMatchers("/docs/**", "/v3/api-docs/**", "/swagger-ui/**").permitAll()
                     // Uploaded files
@@ -91,6 +93,9 @@ class SecurityConfig(
 
                     // ── Admin-only paths ───────────────────────────────────
                     .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+
+                    // ── Parent-only paths ──────────────────────────────────
+                    .requestMatchers("/api/v1/parents/**").hasAnyRole("PARENT", "ADMIN")
 
                     // ── Everything else requires a valid JWT ───────────────
                     .anyRequest().authenticated()

@@ -22,10 +22,12 @@ class SubscriptionController(
 
     // ── Public plan catalogue ─────────────────────────────────────────────────
 
-    @Operation(summary = "List all active subscription plans")
+    @Operation(summary = "List all active subscription plans (optionally filter by teacherId)")
     @GetMapping("/api/v1/subscription-plans")
-    fun getActivePlans(): ResponseEntity<List<PlanResponse>> =
-        ResponseEntity.ok(subscriptionService.getAllActivePlans())
+    fun getActivePlans(
+        @RequestParam(required = false) teacherId: UUID?
+    ): ResponseEntity<List<PlanResponse>> =
+        ResponseEntity.ok(subscriptionService.getAllActivePlans(teacherId))
 
     @Operation(summary = "Get a subscription plan by ID")
     @GetMapping("/api/v1/subscription-plans/{id}")

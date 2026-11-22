@@ -1,8 +1,10 @@
 package com.jana.subscription
 
 import com.jana.common.BaseEntity
+import com.jana.teacher.TeacherProfile
 import jakarta.persistence.*
 import java.math.BigDecimal
+import java.util.UUID
 
 enum class PlanStatus { ACTIVE, INACTIVE }
 
@@ -30,6 +32,14 @@ class SubscriptionPlan(
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    var status: PlanStatus = PlanStatus.ACTIVE
+    var status: PlanStatus = PlanStatus.ACTIVE,
+
+    /** Per-teacher scope — null means legacy global plan */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "teacher_id", nullable = true)
+    var teacher: TeacherProfile? = null,
+
+    @Column(name = "teacher_id", insertable = false, updatable = false)
+    val teacherId: UUID? = null
 
 ) : BaseEntity()

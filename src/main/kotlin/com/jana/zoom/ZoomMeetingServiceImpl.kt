@@ -6,9 +6,11 @@ import com.jana.common.BadRequestException
 import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
 import com.jana.config.ZoomProperties
+import com.jana.auth.UserRepository
 import com.jana.lesson.Lesson
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
+import com.jana.student.StudentRepository
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.Keys
 import org.slf4j.LoggerFactory
@@ -16,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.UUID
 
@@ -31,6 +34,9 @@ class ZoomMeetingServiceImpl(
     private val zoomMeetingRepository: ZoomMeetingRepository,
     private val lessonRepository: LessonRepository,
     private val bookingRepository: BookingRepository,
+    private val attendanceRepository: LessonAttendanceRepository,
+    private val userRepository: UserRepository,
+    private val studentRepository: StudentRepository,
     private val props: ZoomProperties
 ) : ZoomMeetingService {
 
@@ -218,10 +224,67 @@ class ZoomMeetingServiceImpl(
                     lessonRepository.save(lesson)
                 }
             }
+            "meeting.participant_joined" -> handleParticipantJoined(zoomMeetingId, payload)
+            "meeting.participant_left" -> handleParticipantLeft(zoomMeetingId, payload)
             else -> {
                 log.debug("Zoom webhook: ignoring unhandled event type '$eventType'")
             }
         }
+    }
+
+    // ── Attendance tracking helpers ───────────────────────────────────────────
+
+    private fun handleParticipantJoined(zoomMeetingId: String, payload: Map<String, Any>) {
+        val meeting = zoomMeetingRepository.findByZoomMeetingId(zoomMeetingId).orElse(null) ?: return
+        val lesson = meeting.lesson
+
+        @Suppress("UNCHECKED_CAST")
+        val payloadObj = payload["payload"] as? Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val participantObj = (payloadObj?.get("object") as? Map<*, *>)?.get("participant") as? Map<*, *>
+        val participantEmail = participantObj?.get("email") as? String ?: return
+
+        val user = userRepository.findByEmail(participantEmail).orElse(null) ?: return
+        val student = studentRepository.findByUserId(user.id!!).orElse(null) ?: return
+
+        val existing = attendanceRepository.findByLessonIdAndStudentId(lesson.id!!, student.id!!)
+        if (existing.isPresent) {
+            // Rejoin: reset join_time
+            val att = existing.get()
+            att.joinTime = Instant.now()
+            att.leaveTime = null
+            attendanceRepository.save(att)
+        } else {
+            attendanceRepository.save(
+                LessonAttendance(
+                    lesson    = lesson,
+                    student   = student,
+                    joinTime  = Instant.now()
+                )
+            )
+        }
+        log.info("Attendance recorded: student ${student.id} joined lesson ${lesson.id}")
+    }
+
+    private fun handleParticipantLeft(zoomMeetingId: String, payload: Map<String, Any>) {
+        val meeting = zoomMeetingRepository.findByZoomMeetingId(zoomMeetingId).orElse(null) ?: return
+        val lesson = meeting.lesson
+
+        @Suppress("UNCHECKED_CAST")
+        val payloadObj = payload["payload"] as? Map<*, *>
+        @Suppress("UNCHECKED_CAST")
+        val participantObj = (payloadObj?.get("object") as? Map<*, *>)?.get("participant") as? Map<*, *>
+        val participantEmail = participantObj?.get("email") as? String ?: return
+
+        val user = userRepository.findByEmail(participantEmail).orElse(null) ?: return
+        val student = studentRepository.findByUserId(user.id!!).orElse(null) ?: return
+
+        val attendance = attendanceRepository.findByLessonIdAndStudentId(lesson.id!!, student.id!!).orElse(null) ?: return
+        val leaveTime = Instant.now()
+        attendance.leaveTime = leaveTime
+        attendance.durationSeconds = ChronoUnit.SECONDS.between(attendance.joinTime, leaveTime).toInt()
+        attendanceRepository.save(attendance)
+        log.info("Attendance updated: student ${student.id} left lesson ${lesson.id}, duration=${attendance.durationSeconds}s")
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

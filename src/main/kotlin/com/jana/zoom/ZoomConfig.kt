@@ -1,10 +1,11 @@
 package com.jana.zoom
 
+import com.jana.auth.UserRepository
 import com.jana.booking.BookingRepository
 import com.jana.config.ZoomProperties
 import com.jana.lesson.LessonRepository
+import com.jana.student.StudentRepository
 import org.slf4j.LoggerFactory
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,17 +33,23 @@ class ZoomConfig {
         lessonRepository: LessonRepository,
         zoomClient: ZoomClient,
         zoomEncryptionService: ZoomEncryptionService,
-        bookingRepository: BookingRepository
+        bookingRepository: BookingRepository,
+        attendanceRepository: LessonAttendanceRepository,
+        userRepository: UserRepository,
+        studentRepository: StudentRepository
     ): ZoomMeetingService {
         return if (zoomProperties.accountId.isNotBlank()) {
             log.info("Zoom integration ENABLED (account-id is configured)")
             ZoomMeetingServiceImpl(
-                zoomClient           = zoomClient,
-                zoomEncryptionService = zoomEncryptionService,
-                zoomMeetingRepository = zoomMeetingRepository,
-                lessonRepository     = lessonRepository,
-                bookingRepository    = bookingRepository,
-                props                = zoomProperties
+                zoomClient            = zoomClient,
+                zoomEncryptionService  = zoomEncryptionService,
+                zoomMeetingRepository  = zoomMeetingRepository,
+                lessonRepository      = lessonRepository,
+                bookingRepository     = bookingRepository,
+                attendanceRepository  = attendanceRepository,
+                userRepository        = userRepository,
+                studentRepository     = studentRepository,
+                props                 = zoomProperties
             )
         } else {
             log.warn("Zoom integration DISABLED (jana.zoom.account-id is not set). Zoom features will return 503.")

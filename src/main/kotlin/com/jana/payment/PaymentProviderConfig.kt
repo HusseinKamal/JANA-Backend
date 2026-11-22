@@ -1,18 +1,11 @@
 package com.jana.payment
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
-
 /**
- * Registers MockPaymentProvider as the default PaymentProvider.
- * To use a real gateway, declare a @Bean of type PaymentProvider elsewhere;
- * @ConditionalOnMissingBean will then suppress this default.
+ * PaymentProvider registration is now handled by [MockPaymentProvider],
+ * [FawryPaymentProvider], and [PaymobPaymentProvider] @Component beans.
+ * [PaymentGatewayService] acts as the primary delegating provider that
+ * loads the active gateway from the payment_gateways table.
+ *
+ * This file is intentionally left empty — the old @ConditionalOnMissingBean
+ * pattern is replaced by the @Component-based discovery approach.
  */
-@Configuration
-class PaymentProviderConfig {
-
-    @Bean
-    @ConditionalOnMissingBean(PaymentProvider::class)
-    fun mockPaymentProvider(): PaymentProvider = MockPaymentProvider()
-}

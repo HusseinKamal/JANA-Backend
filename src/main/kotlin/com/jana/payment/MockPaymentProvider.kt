@@ -3,7 +3,9 @@ package com.jana.payment
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
 import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Component
 
+@Component
 class MockPaymentProvider : PaymentProvider {
 
     private val log = LoggerFactory.getLogger(MockPaymentProvider::class.java)

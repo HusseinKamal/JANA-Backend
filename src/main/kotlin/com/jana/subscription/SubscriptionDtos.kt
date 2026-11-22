@@ -19,7 +19,8 @@ data class CreatePlanRequest(
     @field:DecimalMin("0.01") val price: BigDecimal,
     val currency: String = "EGP",
     @field:Min(1) val durationDays: Int,
-    @field:Min(1) val lessonCredits: Int
+    @field:Min(1) val lessonCredits: Int,
+    val teacherId: UUID? = null  // null = legacy global plan
 )
 
 data class UpdatePlanRequest(
@@ -46,7 +47,8 @@ data class PlanResponse(
     val currency: String,
     val durationDays: Int,
     val lessonCredits: Int,
-    val status: PlanStatus
+    val status: PlanStatus,
+    val teacherId: UUID? = null
 )
 
 data class SubscriptionResponse(
@@ -71,7 +73,8 @@ fun SubscriptionPlan.toResponse() = PlanResponse(
     currency      = currency,
     durationDays  = durationDays,
     lessonCredits = lessonCredits,
-    status        = status
+    status        = status,
+    teacherId     = teacherId
 )
 
 fun StudentSubscription.toResponse() = SubscriptionResponse(

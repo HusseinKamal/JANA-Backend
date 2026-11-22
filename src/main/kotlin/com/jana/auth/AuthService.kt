@@ -9,6 +9,8 @@ import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.parent.ParentProfile
+import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.teacher.TeacherApprovalStatus
@@ -33,6 +35,7 @@ class AuthService(
     private val emailVerificationTokenRepository: EmailVerificationTokenRepository,
     private val studentRepository: StudentRepository,
     private val teacherRepository: TeacherRepository,
+    private val parentProfileRepository: ParentProfileRepository,
     private val passwordEncoder: PasswordEncoder,
     private val jwtService: JwtService,
     private val jwtProperties: JwtProperties,
@@ -66,6 +69,7 @@ class AuthService(
             UserRole.TEACHER -> teacherRepository.save(
                 TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING)
             )
+            UserRole.PARENT -> parentProfileRepository.save(ParentProfile(user = user))
             else -> Unit
         }
 
@@ -284,6 +288,7 @@ class AuthService(
             UserRole.TEACHER -> teacherRepository.save(
                 TeacherProfile(user = newUser, approvalStatus = TeacherApprovalStatus.PENDING)
             )
+            UserRole.PARENT -> parentProfileRepository.save(ParentProfile(user = newUser))
             else -> Unit
         }
 
@@ -306,6 +311,7 @@ class AuthService(
             UserRole.STUDENT -> studentRepository.existsByUserId(user.id!!)
             UserRole.TEACHER -> teacherRepository.existsByUserId(user.id!!)
             UserRole.ADMIN   -> true
+            UserRole.PARENT  -> parentProfileRepository.existsByUserId(user.id!!)
         }
 
         return AuthResponse(
