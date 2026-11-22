@@ -1,0 +1,8 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "Double query in cancelLesson — findAllByLessonIdAndStatus(lessonId, CONFIRMED) is called twice in sequence: once to build affectedStudentIds, once for the cascade loop. Both return the same rows. Should be merged into one call before this path is under load.",
+    "Scheduler lesson reminder deduplication gap — sendLessonStartingReminders uses fixedDelay with no deduplication guard. If two consecutive runs overlap within the same 10-minute window due to execution-time drift, enrolled students and the teacher receive duplicate LESSON_STARTING_SOON notifications. Acceptable for Phase 8 per plan; needs a mitigation (unique index or seen-set) before launch."
+  ],
+  "reviewDoc": "d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\phase8-review.md"
+}

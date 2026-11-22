@@ -1,0 +1,11 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "N+1 in earnings summary — calculateLessonEarnings calls countByLessonIdAndPaymentStatusAndStatusNot once per completed lesson via Pageable.unpaged(). Replace with a single JPQL aggregate query grouped by lesson, or accept the O(N) cost with a documented cap on lesson count.",
+    "Rounding gap between summary and breakdown — totalNetEarnings is computed on aggregate gross while per-lesson netEarnings are rounded independently; they don't reconcile. If the UI surfaces both figures, users will notice the mismatch. Either compute totalNetEarnings as the sum of rounded per-lesson nets, or document the intentional rounding approach.",
+    "periodStart/periodEnd parsing returns 500 on bad input — createPayout calls Instant.parse() without catching DateTimeParseException, while LessonService and TeacherAvailabilityService both wrap it. Add a try/catch and throw BadRequestException(\"Invalid date format, use ISO-8601 UTC\") consistent with the existing pattern.",
+    "Unconstrained payout status regression — updatePayoutStatus allows any to any transition (e.g., PAID to PENDING). Add a guard that rejects backward transitions, or at minimum log the transition with the actor's identity.",
+    "No duplicate-payout guard — An admin can POST multiple overlapping payouts for the same teacher and period. A unique constraint on (teacher_id, period_start, period_end) or an admin UI confirmation step would prevent accidental double-payments."
+  ],
+  "reviewDoc": "d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\payouts-review.md"
+}

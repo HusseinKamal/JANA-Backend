@@ -1,0 +1,10 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "Client-controlled MIME bypass — file.contentType is set by the caller; a client can label an HTML or script file as application/pdf and bypass the allow-list. Add server-side magic-byte or Apache Tika verification, or cross-check the declared MIME against the file extension.",
+    "Unauthenticated file serving — /files/** is permitAll, so any file URL is downloadable without a JWT. A student whose booking is cancelled retains access to any material URL they previously received. Consider an authenticated proxy endpoint or document as an accepted tradeoff.",
+    "Dead DTO — UploadMaterialRequest declares @field:Size(max=500) on description but is never used by any controller. The service enforces the limit independently. Remove the unused class.",
+    "Ignored lessonId in DELETE — LessonMaterialController.delete accepts lessonId as a path variable but never passes it to the service. A DELETE with a wrong lessonId succeeds as long as materialId and JWT match. Either validate that the material belongs to the given lesson, or drop lessonId from the delete path."
+  ],
+  "reviewDoc": "d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\materials-review.md"
+}

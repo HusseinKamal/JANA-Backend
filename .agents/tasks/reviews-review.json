@@ -1,0 +1,9 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "V12 not in README — V12 is absent from the migration history table in README.md. Add a row for 'V12 | Remove ON DELETE CASCADE from reviews.lesson_id and reviews.student_id'.",
+    "HTTP 200 for non-existent teacher on review sub-resources — GET /api/v1/teachers/{id}/reviews and /summary return 200 with empty/zero data for non-existent or unapproved teacher IDs instead of 404. Add a teacher existence and approval check to getReviewsForTeacher and getSummaryForTeacher, consistent with getPublicProfile.",
+    "V12 relies on PostgreSQL auto-generated FK constraint names — V12 drops reviews_lesson_id_fkey and reviews_student_id_fkey by auto-generated name. If those names differ in the target environment the migration fails at runtime. Verify constraint names against the target DB, or name the constraints explicitly in V11."
+  ],
+  "reviewDoc": "d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\reviews-review.md"
+}

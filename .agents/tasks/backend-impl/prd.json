@@ -1,0 +1,367 @@
+{
+  "complete": false,
+  "description": "Jana backend implementation – B1 through B8. Each item must compile and pass ./gradlew.bat compileKotlin --no-daemon before being marked done. Architecture docs live at d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\architecture\\. Existing source is at d:\\AndroidApps\\JANA\\jana-backend\\src\\main\\kotlin\\com\\jana\\. Migrations are at d:\\AndroidApps\\JANA\\jana-backend\\src\\main\\resources\\db\\migration\\.",
+  "items": [
+
+    {
+      "id": "B1-1",
+      "phase": "B1",
+      "done": false,
+      "title": "Add Redis and WebSocket Spring Boot starters",
+      "details": "In d:\\AndroidApps\\JANA\\jana-backend\\build.gradle.kts add these two dependencies inside the dependencies block: implementation(\"org.springframework.boot:spring-boot-starter-data-redis\") and implementation(\"org.springframework.boot:spring-boot-starter-websocket\"). Run .\\gradlew.bat compileKotlin --no-daemon to verify it compiles."
+    },
+
+    {
+      "id": "B1-2",
+      "phase": "B1",
+      "done": false,
+      "title": "Add PARENT to UserRole enum and V16 migration",
+      "details": "1) In d:\\AndroidApps\\JANA\\jana-backend\\src\\main\\kotlin\\com\\jana\\auth\\User.kt (or wherever UserRole enum lives) add PARENT to the enum. 2) Create migration V16__add_parent_role_and_profiles.sql that: (a) alters the users.role CHECK constraint to include 'PARENT'; (b) creates parent_profiles table with columns: id UUID PK DEFAULT gen_random_uuid(), user_id UUID NOT NULL UNIQUE FK→users(id) ON DELETE CASCADE, full_name VARCHAR(255), phone VARCHAR(50), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(). Add index on user_id."
+    },
+
+    {
+      "id": "B1-3",
+      "phase": "B1",
+      "done": false,
+      "title": "ParentProfile entity, repository and auto-creation on registration",
+      "details": "1) Create com.jana.parent package. 2) Create ParentProfile JPA entity mapped to parent_profiles table (id, userId, fullName, phone, createdAt, updatedAt). 3) Create ParentProfileRepository (JpaRepository). 4) In AuthService.register, when role == PARENT auto-create a ParentProfile row (same pattern used for StudentProfile and TeacherProfile). 5) In SecurityConfig allow /api/v1/parents/** for PARENT role. Run compileKotlin."
+    },
+
+    {
+      "id": "B1-4",
+      "phase": "B1",
+      "done": false,
+      "title": "V17 parent_students junction table",
+      "details": "Create migration V17__parent_students.sql: table parent_students with columns id UUID PK DEFAULT gen_random_uuid(), parent_id UUID NOT NULL FK→parent_profiles(id) ON DELETE CASCADE, student_id UUID NOT NULL FK→student_profiles(id) ON DELETE CASCADE, verified BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now(). Add UNIQUE(parent_id, student_id). Add index on student_id. Create ParentStudent JPA entity and ParentStudentRepository."
+    },
+
+    {
+      "id": "B1-5",
+      "phase": "B1",
+      "done": false,
+      "title": "V18 teacher_students enrollment table",
+      "details": "Create migration V18__teacher_students.sql: table teacher_students with columns id UUID PK DEFAULT gen_random_uuid(), teacher_id UUID NOT NULL FK→teacher_profiles(id) ON DELETE CASCADE, student_id UUID NOT NULL FK→student_profiles(id) ON DELETE CASCADE, enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(), status VARCHAR(30) NOT NULL DEFAULT 'ACTIVE' CHECK IN ('ACTIVE','WITHDRAWN'). Add UNIQUE(teacher_id, student_id). Add indexes on teacher_id and student_id. Create TeacherStudent entity, TeacherStudentRepository, and TeacherStudentStatus enum (ACTIVE, WITHDRAWN)."
+    },
+
+    {
+      "id": "B1-6",
+      "phase": "B1",
+      "done": false,
+      "title": "V19 teacher_branding table",
+      "details": "Create migration V19__teacher_branding.sql: table teacher_branding with columns id UUID PK DEFAULT gen_random_uuid(), teacher_id UUID NOT NULL UNIQUE FK→teacher_profiles(id) ON DELETE CASCADE, display_name VARCHAR(255), tagline VARCHAR(500), logo_url VARCHAR(1000), banner_url VARCHAR(1000), primary_color VARCHAR(7), secondary_color VARCHAR(7), about_html TEXT, social_links JSONB, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(). Create TeacherBranding entity, TeacherBrandingRepository."
+    },
+
+    {
+      "id": "B1-7",
+      "phase": "B1",
+      "done": false,
+      "title": "Redis configuration and RedisTemplate bean",
+      "details": "Create com.jana.config.RedisConfig.kt: a @Configuration class that declares a StringRedisTemplate bean (or uses autoconfiguration) and sets the key serializer to StringRedisSerializer. Add to application.yml: spring.data.redis.host: ${REDIS_HOST:localhost}, spring.data.redis.port: ${REDIS_PORT:6379}, spring.data.redis.password: ${REDIS_PASSWORD:}. Add REDIS_HOST, REDIS_PORT, REDIS_PASSWORD to .env.example under a # Redis section. Run compileKotlin."
+    },
+
+    {
+      "id": "B1-8",
+      "phase": "B1",
+      "done": false,
+      "title": "Replace in-memory LoginRateLimiter with Redis-backed implementation",
+      "details": "Rewrite d:\\AndroidApps\\JANA\\jana-backend\\src\\main\\kotlin\\com\\jana\\config\\LoginRateLimiter.kt to use Redis instead of ConcurrentHashMap. Use StringRedisTemplate. Key pattern: rate_limit:login:{identifier}. On each failed attempt: INCR the key, then EXPIRE to WINDOW_MS milliseconds (only set expire on first increment, i.e. when result == 1L). On success: DEL the key. MAX_ATTEMPTS = 10, WINDOW_MS = 15 * 60 * 1000L. Keep the same public API (recordFailedAttempt(identifier), reset(identifier), isBlocked(identifier)). Keep the @Component annotation. The clock lambda is no longer needed — remove it and simplify. Update the doc comment to say Redis-backed distributed rate limiter. Run compileKotlin."
+    },
+
+    {
+      "id": "B1-9",
+      "phase": "B1",
+      "done": false,
+      "title": "B1 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1 changes must compile with zero errors. Fix any compilation errors before marking done."
+    },
+
+    {
+      "id": "B2-1",
+      "phase": "B2",
+      "done": false,
+      "title": "Enrollment API – enroll, withdraw, list enrolled teachers",
+      "details": "Create com.jana.enrollment package with: EnrollmentController, EnrollmentService, EnrollmentServiceImpl, EnrollmentDtos. Endpoints (all under /api/v1/enrollment, authenticated): POST / — student enrolls with a teacher (body: {teacherId}). Creates or reactivates a teacher_students row. Returns 201. If already ACTIVE return 409. DELETE /{teacherId} — student withdraws. Sets status=WITHDRAWN. Returns 204. GET /teachers — returns list of teachers the authenticated student is enrolled with (status=ACTIVE). Returns teacher profile summary + branding if exists. GET /students — teacher sees their enrolled students (status=ACTIVE). Paging supported. All authorization: student can only act on their own enrollments; teacher can only see their own students. Never trust client-provided studentId for the enrolled-student check. Run compileKotlin."
+    },
+
+    {
+      "id": "B2-2",
+      "phase": "B2",
+      "done": false,
+      "title": "Branding API – teacher CRUD and public read",
+      "details": "Create com.jana.branding package with: BrandingController, BrandingService, BrandingServiceImpl, BrandingDtos, BrandingRepository (can reuse TeacherBrandingRepository from B1-6). Endpoints: GET /api/v1/branding/{teacherId} — public, no auth required, returns TeacherBrandingDto (or 404 if not configured). PUT /api/v1/branding — teacher updates/creates their own branding (upsert). Body: BrandingUpdateRequest (displayName, tagline, logoUrl, bannerUrl, primaryColor, secondaryColor, aboutHtml, socialLinks). Returns updated BrandingDto. GET /api/v1/admin/teachers/{teacherId}/branding — ADMIN reads any teacher branding. PUT /api/v1/admin/teachers/{teacherId}/branding — ADMIN updates any teacher branding. Run compileKotlin."
+    },
+
+    {
+      "id": "B2-3",
+      "phase": "B2",
+      "done": false,
+      "title": "B2 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1+B2 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B3-1",
+      "phase": "B3",
+      "done": false,
+      "title": "V22-V24 migrations: courses, units, recorded_lessons",
+      "details": "Create three migrations: V22__courses.sql — table courses: id UUID PK, teacher_id UUID NOT NULL FK→teacher_profiles ON DELETE CASCADE, title VARCHAR(255) NOT NULL, description TEXT, thumbnail_url VARCHAR(1000), price NUMERIC(10,2) NOT NULL DEFAULT 0, currency VARCHAR(3) NOT NULL DEFAULT 'EGP', level VARCHAR(30) CHECK IN ('BEGINNER','INTERMEDIATE','ADVANCED'), is_published BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(). Index on teacher_id. V23__units.sql — table units: id UUID PK, course_id UUID NOT NULL FK→courses ON DELETE CASCADE, title VARCHAR(255) NOT NULL, description TEXT, sort_order INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ. Index on course_id. V24__recorded_lessons.sql — table recorded_lessons: id UUID PK, unit_id UUID NOT NULL FK→units ON DELETE CASCADE, title VARCHAR(255) NOT NULL, description TEXT, sort_order INT NOT NULL DEFAULT 0, duration_seconds INT, is_free_preview BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ. Index on unit_id."
+    },
+
+    {
+      "id": "B3-2",
+      "phase": "B3",
+      "done": false,
+      "title": "V25-V27 migrations: videos, lesson_files, course_purchases",
+      "details": "V25__videos.sql — table videos: id UUID PK, recorded_lesson_id UUID NOT NULL UNIQUE FK→recorded_lessons ON DELETE CASCADE, storage_key VARCHAR(1000) NOT NULL, original_filename VARCHAR(500), content_type VARCHAR(100), size_bytes BIGINT, duration_seconds INT, status VARCHAR(30) NOT NULL DEFAULT 'PROCESSING' CHECK IN ('PROCESSING','READY','FAILED'), created_at TIMESTAMPTZ. V26__lesson_files.sql — table lesson_files: id UUID PK, recorded_lesson_id UUID NOT NULL FK→recorded_lessons ON DELETE CASCADE, storage_key VARCHAR(1000) NOT NULL, original_filename VARCHAR(500) NOT NULL, content_type VARCHAR(100), size_bytes BIGINT, created_at TIMESTAMPTZ. Index on recorded_lesson_id. V27__course_purchases.sql — table course_purchases: id UUID PK, student_id UUID NOT NULL FK→student_profiles ON DELETE CASCADE, course_id UUID NOT NULL FK→courses ON DELETE CASCADE, amount NUMERIC(10,2) NOT NULL, currency VARCHAR(3) NOT NULL, status VARCHAR(30) NOT NULL DEFAULT 'PENDING' CHECK IN ('PENDING','COMPLETED','REFUNDED'), purchased_at TIMESTAMPTZ, created_at TIMESTAMPTZ. UNIQUE(student_id, course_id). Index on student_id, course_id."
+    },
+
+    {
+      "id": "B3-3",
+      "phase": "B3",
+      "done": false,
+      "title": "Course, Unit, RecordedLesson entities and repositories",
+      "details": "Create com.jana.course package. Create JPA entities: Course (mapped to courses, ManyToOne teacher), Unit (ManyToOne course), RecordedLesson (ManyToOne unit), Video (OneToOne recordedLesson), LessonFile (ManyToOne recordedLesson), CoursePurchase (ManyToOne student + course). Create repositories for each. Create enums: CourseLevel, VideoStatus, CoursePurchaseStatus. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-4",
+      "phase": "B3",
+      "done": false,
+      "title": "StorageService interface and LocalStorageService implementation",
+      "details": "Create com.jana.storage package. Create StorageService interface with methods: fun store(key: String, bytes: ByteArray, contentType: String): String (returns URL), fun retrieve(key: String): ByteArray, fun delete(key: String), fun generatePresignedUrl(key: String, expirySeconds: Long): String. Create LocalStorageService that implements StorageService using the existing local filesystem pattern from UploadService (use ${jana.upload.dir} config). The key becomes the filename under upload dir. Register as @Primary @Profile(\"!s3\") bean. Keep existing UploadService as-is for backward compatibility. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-5",
+      "phase": "B3",
+      "done": false,
+      "title": "Course CRUD API (teacher-scoped)",
+      "details": "Create CourseController, CourseService, CourseServiceImpl, CourseDtos. Teacher endpoints (require TEACHER role, all teacher-scoped — never allow cross-teacher access): POST /api/v1/courses — create course. GET /api/v1/courses — teacher lists own courses (paged). GET /api/v1/courses/{id} — teacher views own course (full detail). PUT /api/v1/courses/{id} — update. DELETE /api/v1/courses/{id} — soft delete (set is_published=false and add deleted_at if you add that column, or hard delete). POST /api/v1/courses/{id}/publish — set is_published=true. Student endpoints (require enrollment check): GET /api/v1/teachers/{teacherId}/courses — enrolled student or public lists published courses for a teacher. GET /api/v1/teachers/{teacherId}/courses/{id} — course detail. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-6",
+      "phase": "B3",
+      "done": false,
+      "title": "Unit and RecordedLesson CRUD API",
+      "details": "Extend CourseController or create UnitController and RecordedLessonController. Teacher endpoints: POST /api/v1/courses/{courseId}/units, GET /api/v1/courses/{courseId}/units, PUT /api/v1/courses/{courseId}/units/{unitId}, DELETE /api/v1/courses/{courseId}/units/{unitId}. POST /api/v1/units/{unitId}/lessons, GET /api/v1/units/{unitId}/lessons, PUT /api/v1/units/{unitId}/lessons/{lessonId}, DELETE /api/v1/units/{unitId}/lessons/{lessonId}. Student endpoints (enrollment + purchase check): GET /api/v1/courses/{courseId}/units/{unitId}/lessons — list lessons. GET /api/v1/courses/{courseId}/units/{unitId}/lessons/{lessonId} — lesson detail. For free_preview lessons no purchase check. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-7",
+      "phase": "B3",
+      "done": false,
+      "title": "Video upload endpoint and file attachment endpoint",
+      "details": "POST /api/v1/lessons/{lessonId}/video — TEACHER uploads video for a recorded lesson. Multipart upload. Validate teacher owns the lesson. Store via StorageService. Create video row with status=PROCESSING, then set status=READY after store (async in a real system but synchronous here for simplicity). Returns VideoDto. DELETE /api/v1/lessons/{lessonId}/video — teacher deletes video. POST /api/v1/lessons/{lessonId}/files — teacher attaches a file (PDF, DOCX, PPTX, etc.). Validate teacher owns lesson. Store via StorageService. Create lesson_files row. Returns LessonFileDto. DELETE /api/v1/lessons/{lessonId}/files/{fileId} — teacher deletes a file. Student: GET /api/v1/lessons/{lessonId}/files — enrolled+purchased student lists downloadable files. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-8",
+      "phase": "B3",
+      "done": false,
+      "title": "Course purchase API",
+      "details": "Create CoursePurchaseController and service. POST /api/v1/courses/{courseId}/purchase — student initiates purchase. Creates course_purchases row with status=PENDING. For now use same mock payment pattern as existing subscription purchases — immediately set status=COMPLETED and grant access. Return purchase receipt DTO. GET /api/v1/my/purchases — student lists their completed course purchases. Access validation helper: a student can access a course if they have a COMPLETED course_purchase for that courseId. Apply this check in RecordedLesson read endpoints. Run compileKotlin."
+    },
+
+    {
+      "id": "B3-9",
+      "phase": "B3",
+      "done": false,
+      "title": "B3 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1+B2+B3 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B4-1",
+      "phase": "B4",
+      "done": false,
+      "title": "V29-V31 migrations: exams, questions, answers, attempts, student_answers",
+      "details": "V29__exams.sql — table exams: id UUID PK, teacher_id UUID NOT NULL FK→teacher_profiles, title VARCHAR(255) NOT NULL, description TEXT, exam_type VARCHAR(30) NOT NULL CHECK IN ('TIMED','OPEN'), duration_minutes INT (nullable, used when timed), deadline_at TIMESTAMPTZ (nullable), is_published BOOLEAN NOT NULL DEFAULT false, pass_score NUMERIC(5,2), scope_type VARCHAR(30) CHECK IN ('LESSON','UNIT','COURSE','STANDALONE'), scope_id UUID (nullable, the lesson/unit/course id), created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ. Index on teacher_id. V30__questions_answers.sql — table questions: id UUID PK, exam_id UUID NOT NULL FK→exams ON DELETE CASCADE, question_text TEXT NOT NULL, question_type VARCHAR(30) NOT NULL CHECK IN ('MCQ','TRUE_FALSE','SHORT_ANSWER'), sort_order INT NOT NULL DEFAULT 0, points NUMERIC(5,2) NOT NULL DEFAULT 1, created_at TIMESTAMPTZ. Index on exam_id. table answers: id UUID PK, question_id UUID NOT NULL FK→questions ON DELETE CASCADE, answer_text TEXT NOT NULL, is_correct BOOLEAN NOT NULL DEFAULT false, sort_order INT NOT NULL DEFAULT 0. Index on question_id. V31__exam_attempts.sql — table exam_attempts: id UUID PK, exam_id UUID NOT NULL FK→exams, student_id UUID NOT NULL FK→student_profiles, started_at TIMESTAMPTZ NOT NULL DEFAULT now(), submitted_at TIMESTAMPTZ, score NUMERIC(5,2), passed BOOLEAN, status VARCHAR(30) NOT NULL DEFAULT 'IN_PROGRESS' CHECK IN ('IN_PROGRESS','SUBMITTED','GRADED','TIMED_OUT'). UNIQUE(exam_id, student_id) — one attempt per student. table student_answers: id UUID PK, attempt_id UUID NOT NULL FK→exam_attempts ON DELETE CASCADE, question_id UUID NOT NULL FK→questions, selected_answer_id UUID FK→answers (nullable for short answer), text_answer TEXT, is_correct BOOLEAN, points_awarded NUMERIC(5,2), created_at TIMESTAMPTZ. UNIQUE(attempt_id, question_id). Index on attempt_id."
+    },
+
+    {
+      "id": "B4-2",
+      "phase": "B4",
+      "done": false,
+      "title": "Exam entities, repositories, enums",
+      "details": "Create com.jana.exam package. Create JPA entities: Exam (ManyToOne teacher), Question (ManyToOne exam), Answer (ManyToOne question), ExamAttempt (ManyToOne exam + student), StudentAnswer (ManyToOne attempt + question + optional answer). Create repos for each. Create enums: ExamType (TIMED, OPEN), QuestionType (MCQ, TRUE_FALSE, SHORT_ANSWER), ExamAttemptStatus (IN_PROGRESS, SUBMITTED, GRADED, TIMED_OUT), ExamScopeType (LESSON, UNIT, COURSE, STANDALONE). Run compileKotlin."
+    },
+
+    {
+      "id": "B4-3",
+      "phase": "B4",
+      "done": false,
+      "title": "Exam and question CRUD API (teacher)",
+      "details": "Create ExamController, ExamService, ExamServiceImpl, ExamDtos. Teacher endpoints (TEACHER role, teacher owns exam check): POST /api/v1/exams — create exam. GET /api/v1/exams — list teacher's exams (paged). GET /api/v1/exams/{id} — exam detail with questions and answers. PUT /api/v1/exams/{id} — update exam metadata. DELETE /api/v1/exams/{id} — delete exam. POST /api/v1/exams/{id}/publish — publish. POST /api/v1/exams/{examId}/questions — add question with answers. PUT /api/v1/exams/{examId}/questions/{questionId} — update question. DELETE /api/v1/exams/{examId}/questions/{questionId} — delete question. For answer choices: include them in question create/update body. Run compileKotlin."
+    },
+
+    {
+      "id": "B4-4",
+      "phase": "B4",
+      "done": false,
+      "title": "Exam attempt lifecycle API (student)",
+      "details": "Student endpoints (STUDENT role, enrollment check): GET /api/v1/teachers/{teacherId}/exams — list published exams for enrolled teacher. GET /api/v1/exams/{id} — exam detail (questions shown without is_correct). POST /api/v1/exams/{id}/attempt — start attempt. Creates exam_attempts row with status=IN_PROGRESS. If TIMED exam, record started_at and calculate deadline = started_at + duration_minutes. If already has attempt return 409. POST /api/v1/attempts/{attemptId}/answers — submit answers for one or more questions. Validates: attempt belongs to student, attempt status=IN_PROGRESS, for TIMED exam check server-side that now() < started_at + duration_minutes (if exceeded set status=TIMED_OUT and return 410). POST /api/v1/attempts/{attemptId}/submit — finalize attempt. Triggers auto-grading for MCQ and TRUE_FALSE questions: for each student_answer set is_correct = (selected_answer_id == correct answer id), points_awarded = question.points if correct else 0. Sum score, compare to pass_score, set passed. Set status=GRADED. For SHORT_ANSWER questions mark is_correct=null (manual grading). GET /api/v1/attempts/{attemptId}/result — student views result (only own attempt). Run compileKotlin."
+    },
+
+    {
+      "id": "B4-5",
+      "phase": "B4",
+      "done": false,
+      "title": "Exam results API (teacher)",
+      "details": "Teacher endpoints: GET /api/v1/exams/{examId}/results — teacher views all attempts/results for their exam (paged). Returns list of {studentName, score, passed, submittedAt, status}. GET /api/v1/exams/{examId}/results/{attemptId} — teacher views full detail of one student attempt (all questions, student answers, correct answers). PUT /api/v1/attempts/{attemptId}/answers/{answerId}/grade — teacher manually grades a SHORT_ANSWER (body: {isCorrect, pointsAwarded, comment}). After manual grading if all questions graded, recalculate total score and update attempt status=GRADED. Run compileKotlin."
+    },
+
+    {
+      "id": "B4-6",
+      "phase": "B4",
+      "done": false,
+      "title": "B4 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1–B4 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B5-1",
+      "phase": "B5",
+      "done": false,
+      "title": "V28 payment_gateways table and PaymentGateway entity",
+      "details": "Create migration V28__payment_gateways.sql: table payment_gateways: id UUID PK DEFAULT gen_random_uuid(), provider_code VARCHAR(50) NOT NULL UNIQUE (e.g. 'MOCK', 'FAWRY', 'PAYMOB', 'STRIPE'), display_name VARCHAR(100) NOT NULL, is_active BOOLEAN NOT NULL DEFAULT false, config JSONB NOT NULL DEFAULT '{}' (stores encrypted credentials — NOTE: for now store plaintext, mark TODO for encryption), created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ. Insert seed row: INSERT INTO payment_gateways (provider_code, display_name, is_active, config) VALUES ('MOCK', 'Mock Payment', true, '{}') ON CONFLICT DO NOTHING. Create PaymentGateway JPA entity and PaymentGatewayRepository."
+    },
+
+    {
+      "id": "B5-2",
+      "phase": "B5",
+      "done": false,
+      "title": "PaymentProvider interface refactor and gateway registry",
+      "details": "Refactor com.jana.payment package: 1) Keep existing PaymentProvider interface. 2) Create PaymentGatewayService that loads the active gateway from payment_gateways table, looks up the matching PaymentProvider bean by providerCode, and delegates to it. 3) Keep MockPaymentProvider as a @Component with providerCode='MOCK'. 4) Create stub FawryPaymentProvider and PaymobPaymentProvider classes annotated @Component (providerCode='FAWRY' and 'PAYMOB') with TODO implementations that throw UnsupportedOperationException. 5) Admin endpoints: GET /api/v1/admin/payment-gateways — list all. PUT /api/v1/admin/payment-gateways/{id}/activate — set active (deactivates all others first). PUT /api/v1/admin/payment-gateways/{id}/config — update config JSON. Run compileKotlin."
+    },
+
+    {
+      "id": "B5-3",
+      "phase": "B5",
+      "done": false,
+      "title": "Webhook idempotency recorder",
+      "details": "Create com.jana.payment.WebhookEventRecorder: a @Component that records processed webhook event IDs to prevent duplicate processing. Use a simple approach: add a table webhook_events via V28b migration (or inline in V28): id VARCHAR(255) PK (the gateway's event ID), provider_code VARCHAR(50) NOT NULL, processed_at TIMESTAMPTZ NOT NULL DEFAULT now(). Method: fun recordIfNew(eventId: String, providerCode: String): Boolean — in a @Transactional(REQUIRES_NEW) transaction, attempt INSERT; return true if inserted (new event), false if duplicate (catch DataIntegrityViolationException). Apply this in existing payment webhook handlers. Run compileKotlin."
+    },
+
+    {
+      "id": "B5-4",
+      "phase": "B5",
+      "done": false,
+      "title": "V32 lesson_attendance table and Zoom attendance webhook",
+      "details": "Create migration V32__lesson_attendance.sql: table lesson_attendance: id UUID PK DEFAULT gen_random_uuid(), lesson_id UUID NOT NULL FK→lessons(id) ON DELETE CASCADE, student_id UUID NOT NULL FK→student_profiles(id), join_time TIMESTAMPTZ NOT NULL, leave_time TIMESTAMPTZ, duration_seconds INT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(). UNIQUE(lesson_id, student_id) — UPSERT on rejoin. Index on lesson_id. Create LessonAttendance entity and LessonAttendanceRepository. In the existing Zoom webhook handler (com.jana.zoom.*), handle meeting.participant_joined: find the lesson by meetingId, find the student by participantUserId (match against userId stored on booking or lesson), upsert attendance record setting join_time=now(). Handle meeting.participant_left: update leave_time=now() and calculate duration_seconds. Run compileKotlin."
+    },
+
+    {
+      "id": "B5-5",
+      "phase": "B5",
+      "done": false,
+      "title": "Per-teacher subscription plans (V20-V21 migrations)",
+      "details": "IMPORTANT: This is a breaking schema change. Existing subscription_plans are global; they must become per-teacher. Steps: 1) Create V20__subscription_plans_teacher_scope.sql: ALTER TABLE subscription_plans ADD COLUMN teacher_id UUID REFERENCES teacher_profiles(id); create index on teacher_id. Do NOT add NOT NULL yet (existing rows need handling). 2) Create V21__student_subscriptions_teacher_scope.sql: ALTER TABLE student_subscriptions ADD COLUMN teacher_id UUID REFERENCES teacher_profiles(id). Drop old unique index UNIQUE(student_id, plan_id). Add new UNIQUE(student_id, plan_id, teacher_id) — but only after backfill. For the unique constraint: since existing data has null teacher_id create it as a partial unique index: CREATE UNIQUE INDEX uq_student_subscriptions_teacher ON student_subscriptions(student_id, plan_id, teacher_id) WHERE teacher_id IS NOT NULL. Update SubscriptionPlan entity to include teacherId field (nullable for now). Update SubscriptionService: GET /api/v1/subscription-plans now requires ?teacherId= query param and filters by teacher. POST /api/v1/admin/subscription-plans now requires teacherId in body. Run compileKotlin."
+    },
+
+    {
+      "id": "B5-6",
+      "phase": "B5",
+      "done": false,
+      "title": "B5 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1–B5 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B6-1",
+      "phase": "B6",
+      "done": false,
+      "title": "V34 conversations and messages tables",
+      "details": "Create migration V34__messaging.sql: table conversations: id UUID PK DEFAULT gen_random_uuid(), teacher_id UUID NOT NULL FK→teacher_profiles(id), student_id UUID NOT NULL FK→student_profiles(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), last_message_at TIMESTAMPTZ. UNIQUE(teacher_id, student_id). Indexes on teacher_id and student_id. table messages: id UUID PK DEFAULT gen_random_uuid(), conversation_id UUID NOT NULL FK→conversations(id) ON DELETE CASCADE, sender_id UUID NOT NULL FK→users(id), content TEXT NOT NULL, is_read BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT now(). Index on conversation_id, created_at DESC. Create Conversation entity (ManyToOne teacher + student), Message entity (ManyToOne conversation), and repositories."
+    },
+
+    {
+      "id": "B6-2",
+      "phase": "B6",
+      "done": false,
+      "title": "WebSocket / STOMP configuration",
+      "details": "Create com.jana.config.WebSocketConfig.kt: a @Configuration @EnableWebSocketMessageBroker class implementing WebSocketMessageBrokerConfigurer. Configure: registerStompEndpoints — add /ws with SockJS fallback, allow all origins for now (TODO: restrict in prod). configureMessageBroker — enable simple in-memory broker on /topic and /queue. Set application destination prefix /app. configureClientInboundChannel — add a ChannelInterceptor that extracts the JWT from the CONNECT frame Authorization header (or query param token=) and sets the SecurityContext, so @MessageMapping methods can use the authenticated principal. Create a custom HandshakeInterceptor or use the JWT interceptor pattern. Run compileKotlin."
+    },
+
+    {
+      "id": "B6-3",
+      "phase": "B6",
+      "done": false,
+      "title": "Messaging REST API and WebSocket message handler",
+      "details": "Create com.jana.messaging package with MessagingController, MessagingService, MessagingServiceImpl, MessagingDtos. REST endpoints: POST /api/v1/conversations — student or teacher initiates a conversation (body: {otherUserId}). Returns existing or new ConversationDto. GET /api/v1/conversations — authenticated user lists their conversations (most recent first). GET /api/v1/conversations/{id}/messages — paginated message history (most recent first, page by cursor). POST /api/v1/conversations/{id}/messages — send message via REST (fallback). WebSocket: @MessageMapping(\"/chat/{conversationId}\") — authenticated sender sends a message. Validates sender is a participant. Saves to messages table. Updates conversation.last_message_at. Broadcasts to /topic/conversations/{conversationId} with MessageDto payload. Also update unread count. PUT /api/v1/conversations/{id}/read — mark all messages in conversation as read for the calling user. Run compileKotlin."
+    },
+
+    {
+      "id": "B6-4",
+      "phase": "B6",
+      "done": false,
+      "title": "B6 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1–B6 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B7-1",
+      "phase": "B7",
+      "done": false,
+      "title": "V33 feedback table and Feedback module",
+      "details": "Create migration V33__feedback.sql: table feedback: id UUID PK DEFAULT gen_random_uuid(), teacher_id UUID NOT NULL FK→teacher_profiles(id), student_id UUID NOT NULL FK→student_profiles(id), lesson_id UUID FK→lessons(id) (nullable — can be for a live lesson or general), content TEXT NOT NULL, rating SMALLINT CHECK(rating BETWEEN 1 AND 5), created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(). Index on teacher_id, student_id. Create com.jana.feedback package: Feedback entity, FeedbackRepository, FeedbackController, FeedbackService. Teacher endpoints: POST /api/v1/feedback — teacher submits feedback for a student (body: {studentId, lessonId?, content, rating}). Validates teacher owns the lesson if lessonId provided, and student is enrolled with teacher. GET /api/v1/feedback/students/{studentId} — teacher views own feedback for a student. Student endpoints: GET /api/v1/my/feedback — student views all feedback received. Run compileKotlin."
+    },
+
+    {
+      "id": "B7-2",
+      "phase": "B7",
+      "done": false,
+      "title": "Parent module – profile, children linking, and monitoring endpoints",
+      "details": "Extend com.jana.parent package. ParentController and ParentService. Endpoints: POST /api/v1/parents/children — parent links a child student by email or phone. Creates parent_students row with verified=false. For now auto-verify (set verified=true immediately) — a full OTP verification flow can be added later. GET /api/v1/parents/children — parent lists their linked students. DELETE /api/v1/parents/children/{studentId} — parent unlinks a child. Monitoring endpoints (PARENT role, can only access own children): GET /api/v1/parents/children/{studentId}/enrollments — child's enrolled teachers. GET /api/v1/parents/children/{studentId}/subscriptions — child's active subscriptions. GET /api/v1/parents/children/{studentId}/courses — child's purchased courses and progress. GET /api/v1/parents/children/{studentId}/exams — child's exam results. GET /api/v1/parents/children/{studentId}/feedback — feedback received by child. GET /api/v1/parents/children/{studentId}/lessons/upcoming — child's upcoming live lessons. All endpoints must verify parent→child link exists in parent_students before returning data. Run compileKotlin."
+    },
+
+    {
+      "id": "B7-3",
+      "phase": "B7",
+      "done": false,
+      "title": "B7 build verification",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. All B1–B7 changes must compile. Fix any errors before marking done."
+    },
+
+    {
+      "id": "B8-1",
+      "phase": "B8",
+      "done": false,
+      "title": "V35 roles and admin_role_assignments tables",
+      "details": "Create migration V35__admin_roles.sql: table admin_permissions: id UUID PK, code VARCHAR(100) NOT NULL UNIQUE (e.g. 'MANAGE_TEACHERS', 'MANAGE_STUDENTS', 'MANAGE_PAYMENTS', 'MANAGE_CONTENT', 'VIEW_REPORTS', 'MANAGE_GATEWAYS'), description TEXT, created_at TIMESTAMPTZ. table admin_role_assignments: id UUID PK, admin_user_id UUID NOT NULL FK→users(id) ON DELETE CASCADE, permission_code VARCHAR(100) NOT NULL FK→admin_permissions(code), granted_at TIMESTAMPTZ NOT NULL DEFAULT now(), granted_by UUID FK→users(id). UNIQUE(admin_user_id, permission_code). Seed default permissions INSERT INTO admin_permissions(id, code, description). Create AdminPermission entity, AdminRoleAssignment entity, repos."
+    },
+
+    {
+      "id": "B8-2",
+      "phase": "B8",
+      "done": false,
+      "title": "Permission-based admin authorization",
+      "details": "Create com.jana.admin.AdminPermissionService: fun hasPermission(adminUserId: UUID, permissionCode: String): Boolean — queries admin_role_assignments. Create a @PreAuthorize-compatible helper or a custom annotation @RequiresAdminPermission(PermissionCode). Apply to sensitive admin endpoints: MANAGE_TEACHERS → teacher approval/suspend. MANAGE_STUDENTS → student management. MANAGE_PAYMENTS → gateway config and payout management. MANAGE_CONTENT → course/lesson/exam management. VIEW_REPORTS → reports endpoints. MANAGE_GATEWAYS → payment_gateways CRUD. Admin endpoints for permission management: GET /api/v1/admin/permissions — list all permission codes. GET /api/v1/admin/users/{adminId}/permissions — list permissions of an admin. POST /api/v1/admin/users/{adminId}/permissions — grant permission. DELETE /api/v1/admin/users/{adminId}/permissions/{code} — revoke. Only a SUPER_ADMIN (all permissions) can grant/revoke. Run compileKotlin."
+    },
+
+    {
+      "id": "B8-3",
+      "phase": "B8",
+      "done": false,
+      "title": "S3StorageService implementation",
+      "details": "Create com.jana.storage.S3StorageService that implements StorageService. Use AWS SDK v2 (add software.amazon.awssdk:s3 dependency to build.gradle.kts only if profile=s3 is active, or add it unconditionally). Config keys: jana.storage.s3.bucket, jana.storage.s3.region, jana.storage.s3.endpoint (for S3-compatible providers like MinIO), jana.storage.s3.access-key, jana.storage.s3.secret-key. Add these to application.yml under jana.storage. Add S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY to .env.example. Register S3StorageService as @Profile(\"s3\") bean. Keep LocalStorageService as @Primary @Profile(\"!s3\"). The active profile is controlled by SPRING_PROFILES_ACTIVE. generatePresignedUrl: use S3Presigner to generate a presigned GET URL. Run compileKotlin."
+    },
+
+    {
+      "id": "B8-4",
+      "phase": "B8",
+      "done": false,
+      "title": "Redis-backed distributed AI rate limiter",
+      "details": "In com.jana.ai package, create RateLimitService.kt: an interface with fun checkAndIncrement(userId: UUID, limitPerDay: Int): Boolean (returns true if allowed, false if limit exceeded). Create RedisRateLimitService implementing it: key pattern rate_limit:ai:{userId}:{date_utc_yyyy-mm-dd}. Use StringRedisTemplate: INCR key, if result == 1L set EXPIRE to seconds until UTC midnight. If result > limitPerDay return false. Register as @Primary @ConditionalOnBean(StringRedisTemplate::class). Create InMemoryRateLimitService as fallback @ConditionalOnMissingBean(RateLimitService::class) using the existing in-memory approach in LearningAssistantServiceImpl. Update LearningAssistantServiceImpl to inject RateLimitService and delegate rate limit checks to it instead of doing them inline. Run compileKotlin."
+    },
+
+    {
+      "id": "B8-5",
+      "phase": "B8",
+      "done": false,
+      "title": "Final build verification – full project",
+      "details": "Run .\\gradlew.bat compileKotlin --no-daemon from d:\\AndroidApps\\JANA\\jana-backend. ALL phases B1–B8 must compile with zero errors. Then run .\\gradlew.bat test --no-daemon -x :test (skip integration tests that need a live DB) or just compileTestKotlin --no-daemon to ensure test sources also compile. Fix all errors. Write a file d:\\AndroidApps\\JANA\\jana-backend\\.agents\\tasks\\backend-impl\\done.md summarising every migration created (V16–V35), every new package, and every new endpoint group."
+    }
+
+  ]
+}
