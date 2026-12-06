@@ -21,35 +21,37 @@ class OpenApiConfig {
         // ── API info ──────────────────────────────────────────────
         .info(
             Info()
-                .title("JANA API")
+                .title("JANA Educational Platform API")
                 .version("1.0.0")
                 .description(
                     """
-                    **JANA** — Live online learning platform backend.
+                    **JANA** — Multi-Teacher Educational & Live Tutoring Platform Backend.
                     
                     ## Overview
-                    JANA connects students with teachers through scheduled live lessons.
-                    It is NOT a traditional recorded-course or LMS platform; the primary focus 
-                    is live lessons, teacher-student interaction, subscriptions, and personalized 
-                    AI learning assistance.
+                    JANA is a multi-tenant educational platform supporting Student/Client, Teacher, Parent, and Admin applications.
+                    It combines live Zoom tutoring, LMS recorded courses, exams & automated grading, teacher branding,
+                    parent monitoring, AI learning assistance via Gemini, real-time messaging, and multi-gateway payments.
+                    
+                    ## Role-Based Access
+                    - **STUDENT** — Access student portal, live lessons, LMS courses, exams, AI assistant, and messaging.
+                    - **TEACHER** — Manage schedule, live tutoring, custom branding, course content, exam banks, student feedback, and payouts.
+                    - **PARENT** — Monitor linked children's learning progress, upcoming lessons, course purchases, exam scores, and teacher feedback.
+                    - **ADMIN** — Full platform administration, teacher verification, review moderation, subject catalogue, payout processing, and audit logs.
                     
                     ## Authentication
                     Most endpoints require a **Bearer JWT token**.
                     1. Call `POST /api/v1/auth/login` (or `/api/v1/auth/register`)
                     2. Copy the `accessToken` from the response
-                    3. Click **Authorize** (🔒) and enter: `Bearer <your_token>`
+                    3. Click **Authorize** (🔒) and enter: `<your_token>` (without 'Bearer ' prefix)
                     
-                    ## Token Expiry
-                    Access tokens expire after **15 minutes** (production). Use `POST /api/v1/auth/refresh` to get a new one.
-                    
-                    ## Base URL
-                    - Local: `http://localhost:8080`
-                    - Emulator: `http://10.0.2.2:8080`
+                    ## Base URLs
+                    - Local Dev: `http://localhost:8080`
+                    - Android Emulator: `http://10.0.2.2:8080`
                     """.trimIndent()
                 )
                 .contact(
                     Contact()
-                        .name("JANA Team")
+                        .name("JANA Development Team")
                         .email("dev@jana.com")
                 )
                 .license(
@@ -59,8 +61,8 @@ class OpenApiConfig {
         )
 
         // ── Servers ───────────────────────────────────────────────
-        .addServersItem(Server().url("http://localhost:8080").description("Local dev"))
-        .addServersItem(Server().url("http://10.0.2.2:8080").description("Android Emulator"))
+        .addServersItem(Server().url("http://localhost:8080").description("Local Development Server"))
+        .addServersItem(Server().url("http://10.0.2.2:8080").description("Android Emulator Server"))
 
         // ── JWT Bearer security scheme ────────────────────────────
         .components(
@@ -70,24 +72,34 @@ class OpenApiConfig {
                     .type(SecurityScheme.Type.HTTP)
                     .scheme("bearer")
                     .bearerFormat("JWT")
-                    .description("Enter your access token (without 'Bearer ' prefix)")
+                    .description("Enter your JWT access token (without 'Bearer ' prefix)")
             )
         )
         .addSecurityItem(SecurityRequirement().addList("bearerAuth"))
 
         // ── Tags (groups in Swagger UI) ───────────────────────────
-        .addTagsItem(Tag().name("Auth").description("Register, login, token refresh, email verification, password reset"))
-        .addTagsItem(Tag().name("Students").description("Student profile — get, update"))
-        .addTagsItem(Tag().name("Teachers").description("Teacher profiles, subjects, availability management"))
-        .addTagsItem(Tag().name("Subjects").description("Subject catalogue — list, get, search"))
-        .addTagsItem(Tag().name("Lessons").description("Live lessons — browse, detail, create, manage"))
-        .addTagsItem(Tag().name("Bookings").description("Book and cancel lesson seats"))
-        .addTagsItem(Tag().name("Subscriptions").description("Subscription plans and student subscription management"))
-        .addTagsItem(Tag().name("Payments").description("Payments and payment webhooks"))
-        .addTagsItem(Tag().name("Zoom").description("Zoom meeting creation, join URLs, and webhooks"))
-        .addTagsItem(Tag().name("AI Assistant").description("Gemini-powered personalized learning assistant chat sessions"))
-        .addTagsItem(Tag().name("Notifications").description("In-app notifications — list, mark read, unread count"))
-        .addTagsItem(Tag().name("Reviews").description("Lesson and teacher reviews — submit, list"))
-        .addTagsItem(Tag().name("Admin").description("Admin-only APIs — user management, teacher approval, analytics, platform settings. All require ADMIN role."))
-        .addTagsItem(Tag().name("Upload").description("File upload — lesson materials, avatars"))
+        .addTagsItem(Tag().name("Auth").description("Register, login, Google OAuth, token refresh, email verification, password reset"))
+        .addTagsItem(Tag().name("Students").description("Student profile and personal dashboard"))
+        .addTagsItem(Tag().name("Teachers").description("Teacher profiles, availability, and scheduling"))
+        .addTagsItem(Tag().name("Parents").description("Parent portal for monitoring linked children's learning, exam scores, and feedback"))
+        .addTagsItem(Tag().name("Branding").description("Teacher custom tenant branding (subdomains, themes, logos)"))
+        .addTagsItem(Tag().name("Enrollment").description("Student-teacher roster and enrollment isolation"))
+        .addTagsItem(Tag().name("Courses").description("Recorded LMS courses, units, video streaming, downloadable files, and course purchases"))
+        .addTagsItem(Tag().name("Exams").description("Exam banks, questions, student attempts, and automated grading"))
+        .addTagsItem(Tag().name("Subjects").description("Subject catalogue — list, search, details"))
+        .addTagsItem(Tag().name("Lessons").description("Live Zoom tutoring sessions — creation, booking, and management"))
+        .addTagsItem(Tag().name("Bookings").description("Seat reservations and booking lifecycle for live lessons"))
+        .addTagsItem(Tag().name("Subscriptions").description("Teacher-scoped subscription plans, active subscriptions, and credit ledger"))
+        .addTagsItem(Tag().name("Payments").description("Payment transactions, checkout sessions, and webhook processing"))
+        .addTagsItem(Tag().name("Payment Gateways").description("Admin management of real and mock payment gateway configurations"))
+        .addTagsItem(Tag().name("Payouts").description("Teacher earnings calculation and payout request processing"))
+        .addTagsItem(Tag().name("Zoom").description("Zoom Server-to-Server OAuth, meeting creation, encrypted SDK start URLs, and webhooks"))
+        .addTagsItem(Tag().name("AI Assistant").description("Gemini-powered educational assistant, chat conversations, and daily rate limits"))
+        .addTagsItem(Tag().name("Messaging").description("Direct student-teacher messaging and real-time WebSocket chat"))
+        .addTagsItem(Tag().name("Notifications").description("In-app notifications and Firebase Cloud Messaging (FCM) push alerts"))
+        .addTagsItem(Tag().name("Reviews").description("Student ratings & reviews for teachers"))
+        .addTagsItem(Tag().name("Feedback").description("Teacher-to-student private and public performance feedback"))
+        .addTagsItem(Tag().name("Admin").description("Admin portal — user management, permission system, payout approvals, review moderation"))
+        .addTagsItem(Tag().name("Upload").description("File storage and uploads — avatars, lesson materials, recorded videos"))
+        .addTagsItem(Tag().name("Audit Logs").description("Immutable audit trail for security and regulatory compliance"))
 }
