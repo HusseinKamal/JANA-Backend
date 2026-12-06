@@ -1,9 +1,14 @@
 package com.jana.parent
 
+import com.jana.booking.BookingResponse
+import com.jana.course.PurchaseReceiptDto
+import com.jana.exam.AttemptDto
 import com.jana.feedback.Feedback
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.PageRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
@@ -15,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
@@ -77,6 +83,39 @@ class ParentController(
         @PathVariable studentId: UUID
     ): ResponseEntity<ChildProgressDto> =
         ResponseEntity.ok(parentService.getChildProgress(auth.userId(), studentId))
+
+    @Operation(summary = "Get upcoming live lessons for a child")
+    @GetMapping("/me/children/{studentId}/upcoming-lessons")
+    @PreAuthorize("hasAnyRole('PARENT', 'ADMIN')")
+    fun getChildUpcomingLessons(
+        auth: Authentication,
+        @PathVariable studentId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int
+    ): ResponseEntity<Page<BookingResponse>> =
+        ResponseEntity.ok(parentService.getChildUpcomingLessons(auth.userId(), studentId, PageRequest.of(page, size)))
+
+    @Operation(summary = "Get enrolled courses/purchases for a child")
+    @GetMapping("/me/children/{studentId}/courses")
+    @PreAuthorize("hasAnyRole('PARENT', 'ADMIN')")
+    fun getChildCourses(
+        auth: Authentication,
+        @PathVariable studentId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int
+    ): ResponseEntity<Page<PurchaseReceiptDto>> =
+        ResponseEntity.ok(parentService.getChildCourses(auth.userId(), studentId, PageRequest.of(page, size)))
+
+    @Operation(summary = "Get exam results for a child")
+    @GetMapping("/me/children/{studentId}/exam-results")
+    @PreAuthorize("hasAnyRole('PARENT', 'ADMIN')")
+    fun getChildExamResults(
+        auth: Authentication,
+        @PathVariable studentId: UUID,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "20") size: Int
+    ): ResponseEntity<Page<AttemptDto>> =
+        ResponseEntity.ok(parentService.getChildExamResults(auth.userId(), studentId, PageRequest.of(page, size)))
 
     @Operation(summary = "Get teacher feedback for a child")
     @GetMapping("/me/children/{studentId}/feedback")

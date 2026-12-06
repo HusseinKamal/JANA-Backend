@@ -195,3 +195,15 @@ fun StudentAnswer.toDto() = StudentAnswerDto(
     isCorrect        = isCorrect,
     pointsAwarded    = pointsAwarded
 )
+
+fun ExamAttempt.toDto() = AttemptDto(
+    id               = id!!,
+    examId           = exam.id!!,
+    studentId        = student.id!!,
+    startedAt        = startedAt,
+    submittedAt      = submittedAt,
+    score            = score,
+    passed           = passed,
+    status           = status,
+    remainingSeconds = null
+)

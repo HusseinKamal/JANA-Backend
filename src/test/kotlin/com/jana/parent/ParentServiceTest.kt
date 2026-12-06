@@ -4,8 +4,11 @@ import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.auth.UserRole
 import com.jana.auth.UserStatus
+import com.jana.booking.BookingRepository
 import com.jana.common.ForbiddenException
+import com.jana.course.CoursePurchaseRepository
 import com.jana.enrollment.TeacherStudentRepository
+import com.jana.exam.ExamAttemptRepository
 import com.jana.feedback.FeedbackRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
@@ -43,6 +46,15 @@ class ParentServiceTest {
     @Mock
     private lateinit var feedbackRepository: FeedbackRepository
 
+    @Mock
+    private lateinit var bookingRepository: BookingRepository
+
+    @Mock
+    private lateinit var coursePurchaseRepository: CoursePurchaseRepository
+
+    @Mock
+    private lateinit var examAttemptRepository: ExamAttemptRepository
+
     private lateinit var parentService: ParentService
 
     private val parentUserId = UUID.randomUUID()
@@ -63,7 +75,10 @@ class ParentServiceTest {
             studentRepository,
             userRepository,
             teacherStudentRepository,
-            feedbackRepository
+            feedbackRepository,
+            bookingRepository,
+            coursePurchaseRepository,
+            examAttemptRepository
         )
 
         parentUser = User(

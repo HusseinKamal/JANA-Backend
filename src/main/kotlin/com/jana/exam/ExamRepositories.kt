@@ -24,6 +24,7 @@ interface AnswerRepository : JpaRepository<Answer, UUID> {
 interface ExamAttemptRepository : JpaRepository<ExamAttempt, UUID> {
     fun findByExamIdAndStudentId(examId: UUID, studentId: UUID): Optional<ExamAttempt>
     fun findAllByExamId(examId: UUID, pageable: Pageable): Page<ExamAttempt>
+    fun findAllByStudentId(studentId: UUID, pageable: Pageable): Page<ExamAttempt>
 }
 
 interface StudentAnswerRepository : JpaRepository<StudentAnswer, UUID> {

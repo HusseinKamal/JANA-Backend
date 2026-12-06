@@ -199,3 +199,13 @@ fun LessonFile.toDto(downloadUrl: String) = LessonFileDto(
     downloadUrl      = downloadUrl,
     createdAt        = createdAt
 )
+
+fun CoursePurchase.toReceiptDto() = PurchaseReceiptDto(
+    id          = id!!,
+    courseId    = course.id!!,
+    courseTitle = course.title,
+    amount      = amount,
+    currency    = currency,
+    status      = status,
+    purchasedAt = createdAt
+)
