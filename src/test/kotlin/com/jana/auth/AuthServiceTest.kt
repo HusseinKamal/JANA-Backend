@@ -3,14 +3,18 @@ package com.jana.auth
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.EmailService
+import com.jana.common.NotFoundException
 import com.jana.common.UnauthorizedException
 import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.enrollment.TeacherStudentRepository
 import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
+import com.jana.teacher.TeacherApprovalStatus
+import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import io.mockk.every
 import io.mockk.justRun
@@ -31,7 +35,6 @@ import java.util.UUID
 
 class AuthServiceTest {
 
-    // Real JWT service so parseClaims returns real Claims without mocking the Map.get method
     private val testJwtProperties = JwtProperties(
         secret                = "test-secret-key-long-enough-for-testing-purposes-min-256-bits",
         accessTokenTtlMinutes = 15,
@@ -46,6 +49,7 @@ class AuthServiceTest {
     private lateinit var studentRepository: StudentRepository
     private lateinit var teacherRepository: TeacherRepository
     private lateinit var parentProfileRepository: ParentProfileRepository
+    private lateinit var teacherStudentRepository: TeacherStudentRepository
     private lateinit var passwordEncoder: PasswordEncoder
     private lateinit var jwtService: JwtService
     private lateinit var mailProperties: MailProperties
@@ -62,6 +66,7 @@ class AuthServiceTest {
         studentRepository                = mockk()
         teacherRepository                = mockk()
         parentProfileRepository          = mockk(relaxed = true)
+        teacherStudentRepository         = mockk(relaxed = true)
         passwordEncoder                  = mockk()
         jwtService                       = mockk()
         mailProperties                   = MailProperties(
@@ -72,7 +77,6 @@ class AuthServiceTest {
         emailService      = mockk()
         loginRateLimiter  = mockk()
 
-        // Stub rate limiter to be a no-op by default across all tests
         justRun { loginRateLimiter.recordFailedAttempt(any()) }
         justRun { loginRateLimiter.reset(any()) }
 
@@ -84,6 +88,7 @@ class AuthServiceTest {
             studentRepository                = studentRepository,
             teacherRepository                = teacherRepository,
             parentProfileRepository          = parentProfileRepository,
+            teacherStudentRepository         = teacherStudentRepository,
             passwordEncoder                  = passwordEncoder,
             jwtService                       = jwtService,
             jwtProperties                    = testJwtProperties,
@@ -92,8 +97,6 @@ class AuthServiceTest {
             loginRateLimiter                 = loginRateLimiter
         )
     }
-
-    // ─── Test 1: register success ─────────────────────────────────────────────
 
     @Test
     fun register_success() {
@@ -130,7 +133,63 @@ class AuthServiceTest {
         verify(exactly = 1) { emailService.sendOtp(any(), any(), any(), any(), any()) }
     }
 
-    // ─── Test 2: register duplicate email throws ConflictException ────────────
+    @Test
+    fun register_withTeacherId_autoEnrollsStudent() {
+        val userId = UUID.randomUUID()
+        val teacherProfileId = UUID.randomUUID()
+
+        val request = RegisterRequest(
+            email = "student@test.com",
+            fullName = "Test Student",
+            password = "password123",
+            role = UserRole.STUDENT,
+            teacherId = teacherProfileId
+        )
+
+        val teacherUser = User(email = "teacher@test.com", role = UserRole.TEACHER)
+        val teacherProfile = TeacherProfile(user = teacherUser, approvalStatus = TeacherApprovalStatus.APPROVED)
+            .apply { id = teacherProfileId }
+
+        val savedUser = User(email = request.email, fullName = request.fullName, role = UserRole.STUDENT)
+            .apply { id = userId }
+        val studentProfile = StudentProfile(user = savedUser).apply { id = UUID.randomUUID() }
+
+        every { userRepository.existsByEmail(request.email) } returns false
+        every { teacherRepository.findById(teacherProfileId) } returns Optional.of(teacherProfile)
+        every { passwordEncoder.encode(request.password) } returns "hashed_password"
+        every { userRepository.save(any()) } returns savedUser
+        every { studentRepository.save(any()) } returns studentProfile
+        every { teacherStudentRepository.save(any()) } answers { firstArg() }
+        every { emailVerificationTokenRepository.deleteAllByUserId(userId) } returns Unit
+        every { emailVerificationTokenRepository.save(any()) } answers { firstArg() }
+        justRun { emailService.sendOtp(any(), any(), any(), any(), any()) }
+        every { jwtService.generateAccessToken(userId, "STUDENT") } returns "access-token"
+        every { jwtService.generateRefreshToken(userId) } returns "refresh-token"
+        every { refreshTokenRepository.save(any()) } answers { firstArg() }
+        every { studentRepository.existsByUserId(userId) } returns true
+
+        val response = authService.register(request)
+
+        assertNotNull(response.accessToken)
+        verify(exactly = 1) { teacherStudentRepository.save(any()) }
+    }
+
+    @Test
+    fun register_withInvalidTeacherId_throwsNotFound() {
+        val teacherProfileId = UUID.randomUUID()
+        val request = RegisterRequest(
+            email = "student@test.com",
+            fullName = "Test Student",
+            password = "password123",
+            role = UserRole.STUDENT,
+            teacherId = teacherProfileId
+        )
+
+        every { userRepository.existsByEmail(request.email) } returns false
+        every { teacherRepository.findById(teacherProfileId) } returns Optional.empty()
+
+        assertThrows<NotFoundException> { authService.register(request) }
+    }
 
     @Test
     fun register_duplicateEmail_throwsConflict() {
@@ -147,8 +206,6 @@ class AuthServiceTest {
         verify(exactly = 0) { userRepository.save(any()) }
     }
 
-    // ─── Test 3: register with ADMIN role throws BadRequestException ──────────
-
     @Test
     fun register_adminRole_throwsBadRequest() {
         val request = RegisterRequest(
@@ -160,12 +217,9 @@ class AuthServiceTest {
 
         assertThrows<BadRequestException> { authService.register(request) }
 
-        // Should fail before touching any repository
         verify(exactly = 0) { userRepository.existsByEmail(any()) }
         verify(exactly = 0) { userRepository.save(any()) }
     }
-
-    // ─── Test 4: login success ────────────────────────────────────────────────
 
     @Test
     fun login_success() {
@@ -192,8 +246,6 @@ class AuthServiceTest {
         assertFalse(response.isNewUser)
     }
 
-    // ─── Test 5: login wrong password throws UnauthorizedException ────────────
-
     @Test
     fun login_wrongPassword_throwsUnauthorized() {
         val userId = UUID.randomUUID()
@@ -211,8 +263,6 @@ class AuthServiceTest {
         assertThrows<UnauthorizedException> { authService.login(request, "127.0.0.1") }
     }
 
-    // ─── Test 6: login with suspended user throws UnauthorizedException ───────
-
     @Test
     fun login_suspendedUser_throwsUnauthorized() {
         val userId = UUID.randomUUID()
@@ -228,18 +278,14 @@ class AuthServiceTest {
 
         assertThrows<UnauthorizedException> { authService.login(request, "127.0.0.1") }
 
-        // Status check must happen before password check
         verify(exactly = 0) { passwordEncoder.matches(any(), any()) }
     }
-
-    // ─── Test 7: refresh success rotates token ────────────────────────────────
 
     @Test
     fun refresh_success_rotatesToken() {
         val userId = UUID.randomUUID()
         val user   = User(email = "student@test.com", role = UserRole.STUDENT).apply { id = userId }
 
-        // Use real JWT service to generate a valid refresh token
         val realRefreshToken = realJwtService.generateRefreshToken(userId)
         val tokenHash        = sha256Base64(realRefreshToken)
 
@@ -252,7 +298,6 @@ class AuthServiceTest {
 
         val request = RefreshRequest(refreshToken = realRefreshToken)
 
-        // Delegate isValid and parseClaims to the real JWT service
         every { jwtService.isValid(realRefreshToken) }     returns true
         every { jwtService.parseClaims(realRefreshToken) } answers { realJwtService.parseClaims(realRefreshToken) }
         every { refreshTokenRepository.findByTokenHash(tokenHash) } returns Optional.of(storedToken)
@@ -265,11 +310,8 @@ class AuthServiceTest {
 
         assertNotNull(response.accessToken)
         assertTrue(storedToken.revoked)
-        // Two saves: revoke old token + persist new token
         verify(exactly = 2) { refreshTokenRepository.save(any()) }
     }
-
-    // ─── Test 8: refresh with revoked token throws UnauthorizedException ──────
 
     @Test
     fun refresh_revokedToken_throwsUnauthorized() {
@@ -295,29 +337,23 @@ class AuthServiceTest {
         assertThrows<UnauthorizedException> { authService.refresh(request) }
     }
 
-    // ─── Test 9: forgotPassword with unknown email silently succeeds ──────────
-
     @Test
     fun forgotPassword_unknownEmail_silentlySucceeds() {
         val request = ForgotPasswordRequest(email = "unknown@test.com")
 
         every { userRepository.findByEmail(request.email) } returns Optional.empty()
 
-        // Should not throw anything
         authService.forgotPassword(request)
 
         verify(exactly = 0) { emailService.sendOtp(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { passwordResetTokenRepository.save(any()) }
     }
 
-    // ─── Test 10: verifyEmail with invalid OTP throws BadRequestException ─────
-
     @Test
     fun verifyEmail_invalidOtp_throwsBadRequest() {
         val userId = UUID.randomUUID()
         val user   = User(email = "student@test.com", emailVerified = false).apply { id = userId }
 
-        // The stored token was created for OTP "123456", but we submit "000000"
         val correctHash = sha256Base64("123456")
         val storedToken = EmailVerificationToken(
             user      = user,
@@ -337,9 +373,6 @@ class AuthServiceTest {
         assertFalse(user.emailVerified)
     }
 
-    // ─── Helpers ──────────────────────────────────────────────────────────────
-
-    /** Same algorithm as AuthService.hashToken / hashOtp */
     private fun sha256Base64(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
         return Base64.getEncoder().encodeToString(digest)

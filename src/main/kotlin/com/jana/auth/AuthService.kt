@@ -9,6 +9,9 @@ import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.enrollment.TeacherStudent
+import com.jana.enrollment.TeacherStudentRepository
+import com.jana.enrollment.TeacherStudentStatus
 import com.jana.parent.ParentProfile
 import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
@@ -36,6 +39,7 @@ class AuthService(
     private val studentRepository: StudentRepository,
     private val teacherRepository: TeacherRepository,
     private val parentProfileRepository: ParentProfileRepository,
+    private val teacherStudentRepository: TeacherStudentRepository,
     private val passwordEncoder: PasswordEncoder,
     private val jwtService: JwtService,
     private val jwtProperties: JwtProperties,
@@ -53,6 +57,16 @@ class AuthService(
             throw ConflictException("An account with this email already exists")
         }
 
+        // Validate teacherId if provided for student registration
+        val targetTeacher = if (request.role == UserRole.STUDENT && request.teacherId != null) {
+            val teacher = teacherRepository.findById(request.teacherId)
+                .orElseThrow { NotFoundException("Teacher with ID ${request.teacherId} not found") }
+            if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
+                throw BadRequestException("Teacher with ID ${request.teacherId} is not approved")
+            }
+            teacher
+        } else null
+
         val user = userRepository.save(
             User(
                 email        = request.email,
@@ -63,9 +77,20 @@ class AuthService(
             )
         )
 
-        // Auto-create profile on registration
+        // Auto-create profile on registration and link to teacher if specified
         when (request.role) {
-            UserRole.STUDENT -> studentRepository.save(StudentProfile(user = user))
+            UserRole.STUDENT -> {
+                val studentProfile = studentRepository.save(StudentProfile(user = user))
+                if (targetTeacher != null) {
+                    teacherStudentRepository.save(
+                        TeacherStudent(
+                            teacher = targetTeacher,
+                            student = studentProfile,
+                            status = TeacherStudentStatus.ACTIVE
+                        )
+                    )
+                }
+            }
             UserRole.TEACHER -> teacherRepository.save(
                 TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING)
             )
@@ -112,7 +137,8 @@ class AuthService(
             email      = request.email,
             fullName   = request.fullName,
             avatarUrl  = request.avatarUrl,
-            role       = request.role
+            role       = request.role,
+            teacherId  = request.teacherId
         )
         return issueTokens(user, isNew)
     }
@@ -153,9 +179,8 @@ class AuthService(
 
     @Transactional
     fun forgotPassword(request: ForgotPasswordRequest) {
-        // Always return success — prevents user enumeration
         val user = userRepository.findByEmail(request.email).orElse(null) ?: return
-        if (user.provider != AuthProvider.LOCAL) return  // social users have no password
+        if (user.provider != AuthProvider.LOCAL) return
 
         passwordResetTokenRepository.deleteAllByUserId(user.id!!)
 
@@ -196,7 +221,6 @@ class AuthService(
         token.used = true
         passwordResetTokenRepository.save(token)
 
-        // Revoke all sessions after password reset
         refreshTokenRepository.deleteAllByUserId(user.id!!)
 
         return issueTokens(user)
@@ -243,13 +267,24 @@ class AuthService(
         email: String,
         fullName: String?,
         avatarUrl: String?,
-        role: UserRole
+        role: UserRole,
+        teacherId: UUID? = null
     ): Pair<User, Boolean> {
         if (role == UserRole.ADMIN) {
             throw BadRequestException("Cannot register as ADMIN via social login")
         }
 
-        // Existing by provider + providerId → update nullable fields and return
+        // Validate teacherId if provided
+        val targetTeacher = if (role == UserRole.STUDENT && teacherId != null) {
+            val teacher = teacherRepository.findById(teacherId)
+                .orElseThrow { NotFoundException("Teacher with ID $teacherId not found") }
+            if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
+                throw BadRequestException("Teacher with ID $teacherId is not approved")
+            }
+            teacher
+        } else null
+
+        // Existing by provider + providerId
         val byProvider = userRepository.findByProviderAndProviderId(provider, providerId)
         if (byProvider.isPresent) {
             val user = byProvider.get()
@@ -258,7 +293,7 @@ class AuthService(
             return Pair(userRepository.save(user), false)
         }
 
-        // Existing by email → link provider and verify email
+        // Existing by email
         val byEmail = userRepository.findByEmail(email)
         if (byEmail.isPresent) {
             val user = byEmail.get()
@@ -269,7 +304,7 @@ class AuthService(
             return Pair(userRepository.save(user), false)
         }
 
-        // Brand new user → register
+        // Brand new user
         val newUser = userRepository.save(
             User(
                 email         = email,
@@ -282,9 +317,20 @@ class AuthService(
             )
         )
 
-        // Auto-create profile
+        // Auto-create profile and link student to teacher if specified
         when (role) {
-            UserRole.STUDENT -> studentRepository.save(StudentProfile(user = newUser))
+            UserRole.STUDENT -> {
+                val studentProfile = studentRepository.save(StudentProfile(user = newUser))
+                if (targetTeacher != null) {
+                    teacherStudentRepository.save(
+                        TeacherStudent(
+                            teacher = targetTeacher,
+                            student = studentProfile,
+                            status = TeacherStudentStatus.ACTIVE
+                        )
+                    )
+                }
+            }
             UserRole.TEACHER -> teacherRepository.save(
                 TeacherProfile(user = newUser, approvalStatus = TeacherApprovalStatus.PENDING)
             )

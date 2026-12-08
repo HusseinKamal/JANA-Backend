@@ -12,7 +12,8 @@ data class RegisterRequest(
     @field:Email val email: String,
     @field:NotBlank val fullName: String,
     @field:Size(min = 8, message = "Password must be at least 8 characters") val password: String,
-    val role: UserRole = UserRole.STUDENT
+    val role: UserRole = UserRole.STUDENT,
+    val teacherId: UUID? = null
 )
 
 data class LoginRequest(
@@ -25,7 +26,8 @@ data class GoogleLoginRequest(
     @field:Email val email: String,
     val fullName: String? = null,
     val avatarUrl: String? = null,
-    val role: UserRole = UserRole.STUDENT  // used only when creating a new user
+    val role: UserRole = UserRole.STUDENT,  // used only when creating a new user
+    val teacherId: UUID? = null
 )
 
 data class RefreshRequest(
