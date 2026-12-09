@@ -120,7 +120,13 @@ class AuthService(
             throw UnauthorizedException("This account uses social sign-in")
         }
 
-        if (!passwordEncoder.matches(request.password, hash)) {
+        val passwordMatches = try {
+            passwordEncoder.matches(request.password, hash)
+        } catch (e: Exception) {
+            false
+        }
+
+        if (!passwordMatches) {
             loginRateLimiter.recordFailedAttempt(clientIp)
             throw UnauthorizedException("Invalid email or password")
         }

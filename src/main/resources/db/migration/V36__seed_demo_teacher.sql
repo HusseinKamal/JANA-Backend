@@ -4,7 +4,7 @@ INSERT INTO users (id, email, password_hash, full_name, avatar_url, role, status
 VALUES (
     '11111111-1111-1111-1111-111111111111',
     'teacher.demo@jana.com',
-    '$2a$10$wE99V.aZ0Qv6Wv2X7O1V9e9b0k9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z9Z',
+    '$2a$10$dXJ3SW6G7P50lGmMkkmwe.20cQQubK3.85nJem9B68vL/Jt7zTWeC',
     'Prof. Sarah Johnson',
     'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400',
     'TEACHER',

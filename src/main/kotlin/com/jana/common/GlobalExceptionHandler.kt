@@ -24,6 +24,13 @@ class GlobalExceptionHandler {
             .body(ApiErrorResponse("VALIDATION_ERROR", message))
     }
 
+    @ExceptionHandler(IllegalArgumentException::class)
+    fun handleIllegalArgument(ex: IllegalArgumentException): ResponseEntity<ApiErrorResponse> {
+        log.warn("Bad request argument: ${ex.message}")
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ApiErrorResponse("BAD_REQUEST", ex.message ?: "Invalid request argument"))
+    }
+
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(ex: Exception): ResponseEntity<ApiErrorResponse> {
         // Log full details for ops visibility; never send internal messages to API clients.
