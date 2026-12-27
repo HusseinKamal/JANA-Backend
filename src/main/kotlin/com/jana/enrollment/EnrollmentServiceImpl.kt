@@ -61,6 +61,7 @@ class EnrollmentServiceImpl(
         teacherStudentRepository.save(enrollment)
     }
 
+    @Transactional(readOnly = true)
     override fun listEnrolledTeachers(studentUserId: UUID): List<EnrolledTeacherDto> {
         val student = studentRepository.findByUserId(studentUserId)
             .orElseThrow { NotFoundException("Student profile not found") }
@@ -73,6 +74,7 @@ class EnrollmentServiceImpl(
             }
     }
 
+    @Transactional(readOnly = true)
     override fun listEnrolledStudents(teacherUserId: UUID, pageable: Pageable): Page<EnrolledStudentDto> {
         val teacher = teacherRepository.findByUserId(teacherUserId)
             .orElseThrow { NotFoundException("Teacher profile not found") }

@@ -26,7 +26,8 @@ class TeacherService(
     private val userRepository: UserRepository,
     private val subjectRepository: SubjectRepository,
     private val teacherSubjectRepository: TeacherSubjectRepository,
-    private val reviewRepository: ReviewRepository
+    private val reviewRepository: ReviewRepository,
+    private val teacherCodeGenerator: TeacherCodeGenerator
 ) {
 
     fun getMyProfile(userId: UUID): TeacherProfileResponse {
@@ -36,7 +37,7 @@ class TeacherService(
         val profile = teacherRepository.findByUserId(userId)
             .orElseGet {
                 teacherRepository.save(
-                    TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING)
+                    TeacherProfile(user = user, teacherCode = teacherCodeGenerator.generate(), approvalStatus = TeacherApprovalStatus.PENDING)
                 )
             }
 
@@ -49,7 +50,7 @@ class TeacherService(
             .orElseThrow { NotFoundException("User not found") }
 
         val profile = teacherRepository.findByUserId(userId)
-            .orElseGet { TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING) }
+            .orElseGet { TeacherProfile(user = user, teacherCode = teacherCodeGenerator.generate(), approvalStatus = TeacherApprovalStatus.PENDING) }
 
         req.fullName?.let { user.fullName = it }
         req.avatarUrl?.let { user.avatarUrl = it }
@@ -65,6 +66,7 @@ class TeacherService(
         return toFullResponse(profile)
     }
 
+    @Transactional(readOnly = true)
     fun getPublicProfile(teacherProfileId: UUID): TeacherPublicResponse {
         val profile = teacherRepository.findById(teacherProfileId)
             .orElseThrow { NotFoundException("Teacher not found") }
@@ -180,6 +182,7 @@ class TeacherService(
         val user = profile.user
         return TeacherProfileResponse(
             userId          = user.id!!,
+            teacherCode     = profile.teacherCode,
             email           = user.email,
             fullName        = user.fullName,
             avatarUrl       = user.avatarUrl,
@@ -201,6 +204,7 @@ class TeacherService(
     ) = TeacherSummaryResponse(
         id            = profile.id!!,
         userId        = profile.user.id!!,
+        teacherCode   = profile.teacherCode,
         fullName      = profile.user.fullName,
         profileImage  = profile.profileImage,
         averageRating = profile.averageRating,
@@ -214,6 +218,7 @@ class TeacherService(
     ) = TeacherPublicResponse(
         id              = profile.id!!,
         userId          = profile.user.id!!,
+        teacherCode     = profile.teacherCode,
         fullName        = profile.user.fullName,
         bio             = profile.bio,
         profileImage    = profile.profileImage,
