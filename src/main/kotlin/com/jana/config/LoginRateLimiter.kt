@@ -2,7 +2,6 @@ package com.jana.config
 
 import com.jana.common.ApiException
 import org.slf4j.LoggerFactory
-import org.springframework.dao.DataAccessException
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Component
@@ -42,7 +41,7 @@ class LoginRateLimiter(
     fun recordFailedAttempt(identifier: String) {
         val count = try {
             incrementInRedis(identifier)
-        } catch (ex: DataAccessException) {
+        } catch (ex: Exception) {
             warnRedisDown(ex)
             incrementLocally(identifier)
         }
@@ -60,7 +59,7 @@ class LoginRateLimiter(
     fun isBlocked(identifier: String): Boolean {
         val count = try {
             redisTemplate.opsForValue().get("$KEY_PREFIX$identifier")?.toLongOrNull() ?: 0L
-        } catch (ex: DataAccessException) {
+        } catch (ex: Exception) {
             warnRedisDown(ex)
             currentLocalCount(identifier)
         }
@@ -72,7 +71,7 @@ class LoginRateLimiter(
         localWindows.remove(identifier)
         try {
             redisTemplate.delete("$KEY_PREFIX$identifier")
-        } catch (ex: DataAccessException) {
+        } catch (ex: Exception) {
             warnRedisDown(ex)
         }
     }
@@ -104,7 +103,7 @@ class LoginRateLimiter(
         return if (System.currentTimeMillis() - window.startMs > WINDOW_SECONDS * 1000) 0L else window.count.get()
     }
 
-    private fun warnRedisDown(ex: DataAccessException) {
+    private fun warnRedisDown(ex: Exception) {
         log.warn("Redis unavailable for login rate limiting; using in-memory fallback: {}", ex.message)
     }
 }
