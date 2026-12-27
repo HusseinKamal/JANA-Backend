@@ -110,4 +110,31 @@ class LoginRateLimiterTest {
 
         assertFalse(rateLimiter.isBlocked("192.168.1.7"))
     }
+
+    // ── Redis down: fallback must not break login ─────────────────────────────
+
+    private fun buildRedisDownTemplate(): StringRedisTemplate {
+        val template = mockk<StringRedisTemplate>(relaxed = true)
+        val down = org.springframework.data.redis.RedisConnectionFailureException("Unable to connect to Redis")
+        every { template.opsForValue() } throws down
+        every { template.delete(any<String>()) } throws down
+        return template
+    }
+
+    @Test
+    fun redisDown_recordFailedAttemptAndReset_doNotThrow() {
+        val rateLimiter = LoginRateLimiter(buildRedisDownTemplate())
+
+        assertDoesNotThrow { rateLimiter.recordFailedAttempt("10.0.0.1") }
+        assertDoesNotThrow { rateLimiter.reset("10.0.0.1") }
+    }
+
+    @Test
+    fun redisDown_inMemoryFallback_stillEnforcesLimit() {
+        val rateLimiter = LoginRateLimiter(buildRedisDownTemplate())
+
+        repeat(LoginRateLimiter.MAX_ATTEMPTS) { rateLimiter.recordFailedAttempt("10.0.0.2") }
+        val ex = assertThrows<ApiException> { rateLimiter.recordFailedAttempt("10.0.0.2") }
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.status)
+    }
 }
