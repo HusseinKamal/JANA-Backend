@@ -86,3 +86,19 @@ allOpen {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// Local dev: `gradlew bootRun` loads variables from .env so they don't have to be set by hand.
+// Variables already set in the shell take precedence over .env.
+tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+        envFile.readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+            .forEach { line ->
+                val key = line.substringBefore("=").trim()
+                val value = line.substringAfter("=").trim().removeSurrounding("\"")
+                if (System.getenv(key) == null) environment(key, value)
+            }
+    }
+}

@@ -14,8 +14,19 @@ import javax.crypto.SecretKey
 @EnableConfigurationProperties(JwtProperties::class)
 class JwtService(private val props: JwtProperties) {
 
-    private val key: SecretKey by lazy {
-        Keys.hmacShaKeyFor(props.secret.toByteArray())
+    // Built eagerly so a weak or missing secret fails at startup, not on the first login.
+    private val key: SecretKey = run {
+        val bytes = props.secret.toByteArray(Charsets.UTF_8)
+        require(bytes.size >= MIN_SECRET_BYTES) {
+            "JWT_SECRET (jana.jwt.secret) is ${bytes.size * 8} bits; HMAC-SHA256 requires at least " +
+                "${MIN_SECRET_BYTES * 8} bits ($MIN_SECRET_BYTES+ characters). " +
+                "Set a longer JWT_SECRET, e.g. generate one with: openssl rand -base64 64"
+        }
+        Keys.hmacShaKeyFor(bytes)
+    }
+
+    private companion object {
+        const val MIN_SECRET_BYTES = 32
     }
 
     fun generateAccessToken(userId: UUID, role: String): String {
