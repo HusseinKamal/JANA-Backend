@@ -5,7 +5,9 @@ import com.jana.zoom.SdkSignatureResponse
 import com.jana.zoom.StudentZoomCredentials
 import com.jana.zoom.TeacherZoomCredentials
 import com.jana.zoom.ZoomMeetingService
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -33,21 +35,22 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @Tag(name = "Lessons")
 class LessonController(
     private val lessonService: LessonService,
-    private val zoomMeetingService: ZoomMeetingService
+    private val zoomMeetingService: ZoomMeetingService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     @Operation(summary = "Browse scheduled lessons (public, filterable by subject and teacher)")
     @GetMapping
     fun browseScheduledLessons(
         @RequestParam(required = false) subjectId: UUID?,
-        @RequestParam(required = false) teacherId: UUID?,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @RequestParam(required = false) teacherId: String?,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): ResponseEntity<Page<LessonSummaryResponse>> =
         ResponseEntity.ok(
             lessonService.browseScheduledLessons(
                 subjectId,
-                teacherId,
+                teacherId?.takeIf { it.isNotBlank() }?.let(teacherIdResolver::resolve),
                 PageRequest.of(page, size, Sort.by("startAt").ascending())
             )
         )

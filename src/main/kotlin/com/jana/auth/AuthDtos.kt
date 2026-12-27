@@ -1,5 +1,6 @@
 package com.jana.auth
 
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -13,7 +14,8 @@ data class RegisterRequest(
     @field:NotBlank val fullName: String,
     @field:Size(min = 8, message = "Password must be at least 8 characters") val password: String,
     val role: UserRole = UserRole.STUDENT,
-    val teacherId: UUID? = null
+    @field:Schema(description = "Teacher UUID or 4-character teacher code")
+    val teacherId: String? = null
 )
 
 data class LoginRequest(
@@ -27,7 +29,8 @@ data class GoogleLoginRequest(
     val fullName: String? = null,
     val avatarUrl: String? = null,
     val role: UserRole = UserRole.STUDENT,  // used only when creating a new user
-    val teacherId: UUID? = null
+    @field:Schema(description = "Teacher UUID or 4-character teacher code")
+    val teacherId: String? = null
 )
 
 data class RefreshRequest(

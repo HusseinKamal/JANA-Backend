@@ -12,6 +12,7 @@ class BrandingServiceImpl(
     private val teacherRepository: TeacherRepository
 ) : BrandingService {
 
+    @Transactional(readOnly = true)
     override fun getByTeacherId(teacherProfileId: UUID): BrandingDto =
         brandingRepository.findByTeacherId(teacherProfileId)
             .map { it.toDto() }

@@ -1,6 +1,8 @@
 package com.jana.course
 
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -27,7 +29,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RestController
 @Tag(name = "Courses")
 class CourseController(
-    private val courseService: CourseService
+    private val courseService: CourseService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     // ── Teacher course CRUD ───────────────────────────────────────────────────
@@ -96,21 +99,21 @@ class CourseController(
     @Operation(summary = "List published courses for a teacher (public)")
     @GetMapping("/api/v1/teachers/{teacherId}/courses")
     fun listPublishedCourses(
-        @PathVariable teacherId: UUID,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): ResponseEntity<Page<CourseSummaryDto>> =
         ResponseEntity.ok(
-            courseService.listPublishedCourses(teacherId, PageRequest.of(page, size))
+            courseService.listPublishedCourses(teacherIdResolver.resolve(teacherId), PageRequest.of(page, size))
         )
 
     @Operation(summary = "Get published course detail (public)")
     @GetMapping("/api/v1/teachers/{teacherId}/courses/{id}")
     fun getPublishedCourse(
-        @PathVariable teacherId: UUID,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherId: String,
         @PathVariable id: UUID
     ): ResponseEntity<CourseDetailDto> =
-        ResponseEntity.ok(courseService.getPublishedCourse(teacherId, id))
+        ResponseEntity.ok(courseService.getPublishedCourse(teacherIdResolver.resolve(teacherId), id))
 
     // ── Teacher unit CRUD ─────────────────────────────────────────────────────
 

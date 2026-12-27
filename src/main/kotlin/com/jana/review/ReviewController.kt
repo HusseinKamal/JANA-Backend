@@ -1,6 +1,8 @@
 package com.jana.review
 
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -24,18 +26,21 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RestController
 @RequestMapping("/api/v1/teachers/{teacherProfileId}/reviews")
 @Tag(name = "Reviews")
-class ReviewController(private val reviewService: ReviewService) {
+class ReviewController(
+    private val reviewService: ReviewService,
+    private val teacherIdResolver: TeacherIdResolver
+) {
 
     @Operation(summary = "List reviews for a teacher (public)")
     @GetMapping
     fun getReviews(
-        @PathVariable teacherProfileId: UUID,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherProfileId: String,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") size: Int
     ): ResponseEntity<Page<ReviewResponse>> =
         ResponseEntity.ok(
             reviewService.getReviewsForTeacher(
-                teacherProfileId,
+                teacherIdResolver.resolve(teacherProfileId),
                 PageRequest.of(page, size, Sort.by("createdAt").descending())
             )
         )
@@ -43,19 +48,19 @@ class ReviewController(private val reviewService: ReviewService) {
     @Operation(summary = "Get rating summary for a teacher (public)")
     @GetMapping("/summary")
     fun getSummary(
-        @PathVariable teacherProfileId: UUID
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherProfileId: String
     ): ResponseEntity<ReviewSummaryResponse> =
-        ResponseEntity.ok(reviewService.getSummaryForTeacher(teacherProfileId))
+        ResponseEntity.ok(reviewService.getSummaryForTeacher(teacherIdResolver.resolve(teacherProfileId)))
 
     @Operation(summary = "Submit a review for a completed lesson (student only)")
     @PostMapping
     @PreAuthorize("hasRole('STUDENT')")
     fun submitReview(
         auth: Authentication,
-        @PathVariable teacherProfileId: UUID,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherProfileId: String,
         @Valid @RequestBody request: SubmitReviewRequest
     ): ResponseEntity<ReviewResponse> =
         ResponseEntity.status(HttpStatus.CREATED).body(
-            reviewService.submitReview(auth.userId(), teacherProfileId, request)
+            reviewService.submitReview(auth.userId(), teacherIdResolver.resolve(teacherProfileId), request)
         )
 }

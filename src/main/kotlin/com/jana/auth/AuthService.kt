@@ -17,6 +17,8 @@ import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.teacher.TeacherApprovalStatus
+import com.jana.teacher.TeacherCodeGenerator
+import com.jana.teacher.TeacherIdResolver
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -45,7 +47,9 @@ class AuthService(
     private val jwtProperties: JwtProperties,
     private val mailProperties: MailProperties,
     private val emailService: EmailService,
-    private val loginRateLimiter: LoginRateLimiter
+    private val loginRateLimiter: LoginRateLimiter,
+    private val teacherCodeGenerator: TeacherCodeGenerator,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     @Transactional
@@ -59,10 +63,11 @@ class AuthService(
 
         // Validate teacherId if provided for student registration
         val targetTeacher = if (request.role == UserRole.STUDENT && request.teacherId != null) {
-            val teacher = teacherRepository.findById(request.teacherId)
-                .orElseThrow { NotFoundException("Teacher with ID ${request.teacherId} not found") }
+            val teacherUuid = teacherIdResolver.resolve(request.teacherId)
+            val teacher = teacherRepository.findById(teacherUuid)
+                .orElseThrow { NotFoundException("Teacher with ID $teacherUuid not found") }
             if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
-                throw BadRequestException("Teacher with ID ${request.teacherId} is not approved")
+                throw BadRequestException("Teacher with ID $teacherUuid is not approved")
             }
             teacher
         } else null
@@ -92,7 +97,7 @@ class AuthService(
                 }
             }
             UserRole.TEACHER -> teacherRepository.save(
-                TeacherProfile(user = user, approvalStatus = TeacherApprovalStatus.PENDING)
+                TeacherProfile(user = user, teacherCode = teacherCodeGenerator.generate(), approvalStatus = TeacherApprovalStatus.PENDING)
             )
             UserRole.PARENT -> parentProfileRepository.save(ParentProfile(user = user))
             else -> Unit
@@ -274,7 +279,7 @@ class AuthService(
         fullName: String?,
         avatarUrl: String?,
         role: UserRole,
-        teacherId: UUID? = null
+        teacherId: String? = null
     ): Pair<User, Boolean> {
         if (role == UserRole.ADMIN) {
             throw BadRequestException("Cannot register as ADMIN via social login")
@@ -282,10 +287,11 @@ class AuthService(
 
         // Validate teacherId if provided
         val targetTeacher = if (role == UserRole.STUDENT && teacherId != null) {
-            val teacher = teacherRepository.findById(teacherId)
-                .orElseThrow { NotFoundException("Teacher with ID $teacherId not found") }
+            val teacherUuid = teacherIdResolver.resolve(teacherId)
+            val teacher = teacherRepository.findById(teacherUuid)
+                .orElseThrow { NotFoundException("Teacher with ID $teacherUuid not found") }
             if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
-                throw BadRequestException("Teacher with ID $teacherId is not approved")
+                throw BadRequestException("Teacher with ID $teacherUuid is not approved")
             }
             teacher
         } else null
@@ -338,7 +344,7 @@ class AuthService(
                 }
             }
             UserRole.TEACHER -> teacherRepository.save(
-                TeacherProfile(user = newUser, approvalStatus = TeacherApprovalStatus.PENDING)
+                TeacherProfile(user = newUser, teacherCode = teacherCodeGenerator.generate(), approvalStatus = TeacherApprovalStatus.PENDING)
             )
             UserRole.PARENT -> parentProfileRepository.save(ParentProfile(user = newUser))
             else -> Unit

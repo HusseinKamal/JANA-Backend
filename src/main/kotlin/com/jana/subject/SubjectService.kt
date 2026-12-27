@@ -67,6 +67,7 @@ class SubjectService(
             TeacherSummaryResponse(
                 id            = profile.id!!,
                 userId        = profile.user.id!!,
+                teacherCode   = profile.teacherCode,
                 fullName      = profile.user.fullName,
                 profileImage  = profile.profileImage,
                 averageRating = profile.averageRating,

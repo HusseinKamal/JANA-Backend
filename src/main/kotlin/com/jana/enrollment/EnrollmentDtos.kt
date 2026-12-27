@@ -3,7 +3,8 @@ package com.jana.enrollment
 import com.jana.branding.TeacherBranding
 import com.jana.student.StudentProfile
 import com.jana.teacher.TeacherProfile
-import jakarta.validation.constraints.NotNull
+import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.NotBlank
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -11,7 +12,9 @@ import java.util.UUID
 // ── Requests ─────────────────────────────────────────────────────────────────
 
 data class EnrollRequest(
-    @field:NotNull val teacherId: UUID
+    @field:NotBlank
+    @field:Schema(description = "Teacher UUID or 4-character teacher code")
+    val teacherId: String
 )
 
 // ── Responses ─────────────────────────────────────────────────────────────────
@@ -19,6 +22,7 @@ data class EnrollRequest(
 data class EnrolledTeacherDto(
     val enrollmentId: UUID,
     val teacherProfileId: UUID,
+    val teacherCode: String,
     val teacherUserId: UUID,
     val fullName: String?,
     val profileImage: String?,
@@ -55,6 +59,7 @@ fun TeacherBranding.toSummaryDto() = TeacherBrandingSummaryDto(
 fun TeacherStudent.toEnrolledTeacherDto(branding: TeacherBranding?) = EnrolledTeacherDto(
     enrollmentId     = id!!,
     teacherProfileId = teacher.id!!,
+    teacherCode      = teacher.teacherCode,
     teacherUserId    = teacher.user.id!!,
     fullName         = teacher.user.fullName,
     profileImage     = teacher.profileImage,

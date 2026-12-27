@@ -15,6 +15,7 @@ import java.util.UUID
 // Full profile — for the authenticated teacher
 data class TeacherProfileResponse(
     val userId: UUID,
+    val teacherCode: String,
     val email: String,
     val fullName: String?,          // from User.fullName
     val avatarUrl: String?,
@@ -60,6 +61,7 @@ fun com.jana.subject.Subject.toSubjectSummary() = SubjectSummary(
 data class TeacherSummaryResponse(
     val id: UUID,            // TeacherProfile.id
     val userId: UUID,        // User.id
+    val teacherCode: String,
     val fullName: String?,
     val profileImage: String?,
     val averageRating: BigDecimal?,
@@ -70,6 +72,7 @@ data class TeacherSummaryResponse(
 data class TeacherPublicResponse(
     val id: UUID,
     val userId: UUID,
+    val teacherCode: String,
     val fullName: String?,
     val bio: String?,
     val profileImage: String?,

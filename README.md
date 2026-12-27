@@ -196,6 +196,13 @@ The production Compose file (`docker-compose.prod.yml`) activates the `prod` Spr
 
 ---
 
+## Teacher Codes
+
+Every teacher has a short, human-friendly teacher code such as `7K3Q` (4 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, no `0/O/1/I/L`). The teacher UUID is still the primary key and is unchanged.
+
+- Anywhere a public/student API accepts a teacher id (`teacherId` in register/Google login/enroll bodies, `/enrollment/{teacherId}`, `/branding/{teacherId}`, `/teachers/{id}` and its `/availability`, `/reviews`, `/courses`, `/exams` sub-paths, and the `teacherId` query on `/lessons` and `/subscription-plans`), you can send either the UUID or the code. Codes are case-insensitive. An unknown code returns 404.
+- Responses gain an additive `teacherCode` field (teacher profile, teacher cards, enrolled teachers, branding).
+- Login is unchanged. Admin endpoints still take the teacher UUID only.
 ## Database Migrations
 
 Flyway runs automatically on startup. Migrations are in `src/main/resources/db/migration/`.

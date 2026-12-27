@@ -1,6 +1,8 @@
 package com.jana.exam
 
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -24,7 +26,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RestController
 @Tag(name = "Exams")
 class ExamController(
-    private val examService: ExamService
+    private val examService: ExamService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     // ── Teacher exam CRUD ─────────────────────────────────────────────────────
@@ -129,8 +132,10 @@ class ExamController(
     @Operation(summary = "Student lists published exams for an enrolled teacher")
     @GetMapping("/api/v1/teachers/{teacherId}/exams")
     @PreAuthorize("hasRole('STUDENT')")
-    fun listPublishedExams(@PathVariable teacherId: UUID): ResponseEntity<List<ExamSummaryDto>> =
-        ResponseEntity.ok(examService.listPublishedExams(teacherId))
+    fun listPublishedExams(
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherId: String
+    ): ResponseEntity<List<ExamSummaryDto>> =
+        ResponseEntity.ok(examService.listPublishedExams(teacherIdResolver.resolve(teacherId)))
 
     @Operation(summary = "Student views exam detail (no correct answers shown)")
     @GetMapping("/api/v1/exams/{id}/student")

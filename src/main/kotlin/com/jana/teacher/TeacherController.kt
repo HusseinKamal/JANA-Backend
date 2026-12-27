@@ -6,6 +6,7 @@ import com.jana.lesson.LessonService
 import com.jana.lesson.LessonSummaryResponse
 import com.jana.subject.SubjectResponse
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -35,7 +36,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 class TeacherController(
     private val teacherService: TeacherService,
     private val lessonService: LessonService,
-    private val bookingService: BookingService
+    private val bookingService: BookingService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     @Operation(summary = "Get the authenticated teacher's full profile")
@@ -71,8 +73,10 @@ class TeacherController(
 
     @Operation(summary = "Get a public teacher profile by profile ID")
     @GetMapping("/{id}")
-    fun getPublicProfile(@PathVariable id: UUID): ResponseEntity<TeacherPublicResponse> =
-        ResponseEntity.ok(teacherService.getPublicProfile(id))
+    fun getPublicProfile(
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable id: String
+    ): ResponseEntity<TeacherPublicResponse> =
+        ResponseEntity.ok(teacherService.getPublicProfile(teacherIdResolver.resolve(id)))
 
     @Operation(summary = "Get the authenticated teacher's subjects")
     @GetMapping("/me/subjects")

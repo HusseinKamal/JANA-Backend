@@ -11,5 +11,7 @@ interface TeacherRepository : JpaRepository<TeacherProfile, UUID>,
                                JpaSpecificationExecutor<TeacherProfile> {
     fun findByUserId(userId: UUID): Optional<TeacherProfile>
     fun existsByUserId(userId: UUID): Boolean
+    fun findByTeacherCode(teacherCode: String): Optional<TeacherProfile>
+    fun existsByTeacherCode(teacherCode: String): Boolean
     fun findAllByApprovalStatus(status: TeacherApprovalStatus, pageable: Pageable): Page<TeacherProfile>
 }

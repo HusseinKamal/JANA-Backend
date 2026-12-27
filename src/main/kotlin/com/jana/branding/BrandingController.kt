@@ -1,6 +1,8 @@
 package com.jana.branding
 
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
@@ -18,13 +20,16 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RestController
 @Tag(name = "Branding")
 class BrandingController(
-    private val brandingService: BrandingService
+    private val brandingService: BrandingService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     @Operation(summary = "Get teacher branding (public)")
     @GetMapping("/api/v1/branding/{teacherId}")
-    fun getTeacherBranding(@PathVariable teacherId: UUID): ResponseEntity<BrandingDto> =
-        ResponseEntity.ok(brandingService.getByTeacherId(teacherId))
+    fun getTeacherBranding(
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherId: String
+    ): ResponseEntity<BrandingDto> =
+        ResponseEntity.ok(brandingService.getByTeacherId(teacherIdResolver.resolve(teacherId)))
 
     @Operation(summary = "Teacher upserts own branding")
     @PutMapping("/api/v1/branding")

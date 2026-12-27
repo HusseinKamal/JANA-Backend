@@ -21,6 +21,7 @@ data class BrandingUpdateRequest(
 data class BrandingDto(
     val id: UUID,
     val teacherId: UUID,
+    val teacherCode: String,
     val displayName: String?,
     val tagline: String?,
     val logoUrl: String?,
@@ -38,6 +39,7 @@ data class BrandingDto(
 fun TeacherBranding.toDto() = BrandingDto(
     id             = id!!,
     teacherId      = teacherId!!,
+    teacherCode    = teacher.teacherCode,
     displayName    = displayName,
     tagline        = tagline,
     logoUrl        = logoUrl,

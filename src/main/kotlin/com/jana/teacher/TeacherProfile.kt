@@ -25,6 +25,8 @@ class TeacherProfile(
     // Read-only mirror of the user_id FK — lets services check ownership without loading the User entity.
     @Column(name = "user_id", insertable = false, updatable = false)
     val userId: UUID? = null,
+    @Column(name = "teacher_code", nullable = false, unique = true, length = 8)
+    var teacherCode: String,
 
     @Column(columnDefinition = "TEXT")
     var bio: String? = null,

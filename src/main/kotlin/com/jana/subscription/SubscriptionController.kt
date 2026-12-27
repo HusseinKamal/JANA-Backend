@@ -2,7 +2,9 @@ package com.jana.subscription
 
 import com.jana.payment.PaymentCheckoutResponse
 import com.jana.payment.PaymentService
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.ResponseEntity
@@ -17,7 +19,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @Tag(name = "Subscriptions")
 class SubscriptionController(
     private val subscriptionService: SubscriptionService,
-    private val paymentService: PaymentService
+    private val paymentService: PaymentService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     // ── Public plan catalogue ─────────────────────────────────────────────────
@@ -25,9 +28,9 @@ class SubscriptionController(
     @Operation(summary = "List all active subscription plans (optionally filter by teacherId)")
     @GetMapping("/api/v1/subscription-plans")
     fun getActivePlans(
-        @RequestParam(required = false) teacherId: UUID?
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @RequestParam(required = false) teacherId: String?
     ): ResponseEntity<List<PlanResponse>> =
-        ResponseEntity.ok(subscriptionService.getAllActivePlans(teacherId))
+        ResponseEntity.ok(subscriptionService.getAllActivePlans(teacherId?.takeIf { it.isNotBlank() }?.let(teacherIdResolver::resolve)))
 
     @Operation(summary = "Get a subscription plan by ID")
     @GetMapping("/api/v1/subscription-plans/{id}")

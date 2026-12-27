@@ -36,7 +36,7 @@ class TeacherAvailabilityServiceDuplicateSlotTest {
         User(email = "teacher@test.com", role = UserRole.TEACHER).apply { id = userId }
 
     private fun makeProfile(user: User, profileId: UUID = UUID.randomUUID()): TeacherProfile =
-        TeacherProfile(user = user).apply { id = profileId }
+        TeacherProfile(user = user, teacherCode = "ABCD").apply { id = profileId }
 
     // ─── Test 1: Changing start time to a conflicting slot throws ConflictException ──
 

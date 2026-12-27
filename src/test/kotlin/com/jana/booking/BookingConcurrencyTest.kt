@@ -66,7 +66,7 @@ class BookingConcurrencyTest {
                 emailVerified = true
             )
         )
-        teacherRepository.save(TeacherProfile(user = teacher, approvalStatus = TeacherApprovalStatus.APPROVED))
+        teacherRepository.save(TeacherProfile(user = teacher, teacherCode = "ABCD", approvalStatus = TeacherApprovalStatus.APPROVED))
         return teacher
     }
 

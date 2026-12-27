@@ -1,6 +1,8 @@
 package com.jana.enrollment
 
+import com.jana.teacher.TeacherIdResolver
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.data.domain.Page
@@ -26,7 +28,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @RequestMapping("/api/v1/enrollment")
 @Tag(name = "Enrollment")
 class EnrollmentController(
-    private val enrollmentService: EnrollmentService
+    private val enrollmentService: EnrollmentService,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     @Operation(summary = "Student enrolls with a teacher")
@@ -36,7 +39,7 @@ class EnrollmentController(
         auth: Authentication,
         @Valid @RequestBody request: EnrollRequest
     ): ResponseEntity<EnrolledTeacherDto> {
-        val dto = enrollmentService.enroll(auth.userId(), request.teacherId)
+        val dto = enrollmentService.enroll(auth.userId(), teacherIdResolver.resolve(request.teacherId))
         return ResponseEntity.status(HttpStatus.CREATED).body(dto)
     }
 
@@ -45,9 +48,9 @@ class EnrollmentController(
     @PreAuthorize("hasRole('STUDENT')")
     fun withdraw(
         auth: Authentication,
-        @PathVariable teacherId: UUID
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable teacherId: String
     ): ResponseEntity<Void> {
-        enrollmentService.withdraw(auth.userId(), teacherId)
+        enrollmentService.withdraw(auth.userId(), teacherIdResolver.resolve(teacherId))
         return ResponseEntity.noContent().build()
     }
 

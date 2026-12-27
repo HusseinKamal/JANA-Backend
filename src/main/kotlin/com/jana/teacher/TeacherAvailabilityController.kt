@@ -2,6 +2,7 @@ package com.jana.teacher
 
 import com.jana.common.NotFoundException
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -25,7 +26,8 @@ private fun Authentication.userId() = UUID.fromString(principal as String)
 @Tag(name = "Teachers")
 class TeacherAvailabilityController(
     private val availabilityService: TeacherAvailabilityService,
-    private val teacherRepository: TeacherRepository
+    private val teacherRepository: TeacherRepository,
+    private val teacherIdResolver: TeacherIdResolver
 ) {
 
     // ── Public ────────────────────────────────────────────────────────────────
@@ -33,9 +35,9 @@ class TeacherAvailabilityController(
     @Operation(summary = "Get a teacher's weekly availability (public)")
     @GetMapping("/{id}/availability")
     fun getAvailability(
-        @PathVariable id: UUID
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable id: String
     ): ResponseEntity<List<AvailabilityResponse>> =
-        ResponseEntity.ok(availabilityService.getAvailability(id))
+        ResponseEntity.ok(availabilityService.getAvailability(teacherIdResolver.resolve(id)))
 
     // ── Teacher self-management ────────────────────────────────────────────────
 
