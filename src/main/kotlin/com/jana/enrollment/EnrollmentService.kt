@@ -8,6 +8,9 @@ interface EnrollmentService {
     /** Student enrolls with a teacher. Creates or reactivates the enrollment. */
     fun enroll(studentUserId: UUID, teacherProfileId: UUID): EnrolledTeacherDto
 
+    /** Ensures an ACTIVE link between the student and teacher: creates or reactivates it, no-op if already active. */
+    fun ensureEnrolled(studentUserId: UUID, teacherProfileId: UUID)
+
     /** Student withdraws from a teacher. Sets status to WITHDRAWN. */
     fun withdraw(studentUserId: UUID, teacherProfileId: UUID)
 

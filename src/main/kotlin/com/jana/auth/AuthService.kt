@@ -9,6 +9,7 @@ import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.enrollment.EnrollmentService
 import com.jana.enrollment.TeacherStudent
 import com.jana.enrollment.TeacherStudentRepository
 import com.jana.enrollment.TeacherStudentStatus
@@ -49,7 +50,8 @@ class AuthService(
     private val emailService: EmailService,
     private val loginRateLimiter: LoginRateLimiter,
     private val teacherCodeGenerator: TeacherCodeGenerator,
-    private val teacherIdResolver: TeacherIdResolver
+    private val teacherIdResolver: TeacherIdResolver,
+    private val enrollmentService: EnrollmentService
 ) {
 
     @Transactional
@@ -62,14 +64,8 @@ class AuthService(
         }
 
         // Validate teacherId if provided for student registration
-        val targetTeacher = if (request.role == UserRole.STUDENT && request.teacherId != null) {
-            val teacherUuid = teacherIdResolver.resolve(request.teacherId)
-            val teacher = teacherRepository.findById(teacherUuid)
-                .orElseThrow { NotFoundException("Teacher with ID $teacherUuid not found") }
-            if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
-                throw BadRequestException("Teacher with ID $teacherUuid is not approved")
-            }
-            teacher
+        val targetTeacher = if (request.role == UserRole.STUDENT) {
+            resolveApprovedTeacher(request.teacherCode, request.teacherId)
         } else null
 
         val user = userRepository.save(
@@ -104,7 +100,7 @@ class AuthService(
         }
 
         sendVerificationOtp(user)
-        return issueTokens(user, isNewUser = true)
+        return issueTokens(user, isNewUser = true, teacherCode = targetTeacher?.teacherCode)
     }
 
     fun login(request: LoginRequest, clientIp: String): AuthResponse {
@@ -137,7 +133,14 @@ class AuthService(
         }
 
         loginRateLimiter.reset(clientIp)
-        return issueTokens(user, isNewUser = false)
+
+        var linkedTeacherCode: String? = null
+        if (user.role == UserRole.STUDENT && !request.teacherCode.isNullOrBlank()) {
+            val teacher = resolveApprovedTeacher(request.teacherCode, null)!!
+            enrollmentService.ensureEnrolled(user.id!!, teacher.id!!)
+            linkedTeacherCode = teacher.teacherCode
+        }
+        return issueTokens(user, isNewUser = false, teacherCode = linkedTeacherCode)
     }
 
     @Transactional
@@ -149,6 +152,7 @@ class AuthService(
             fullName   = request.fullName,
             avatarUrl  = request.avatarUrl,
             role       = request.role,
+            teacherCode = request.teacherCode,
             teacherId  = request.teacherId
         )
         return issueTokens(user, isNew)
@@ -279,6 +283,7 @@ class AuthService(
         fullName: String?,
         avatarUrl: String?,
         role: UserRole,
+        teacherCode: String? = null,
         teacherId: String? = null
     ): Pair<User, Boolean> {
         if (role == UserRole.ADMIN) {
@@ -286,14 +291,8 @@ class AuthService(
         }
 
         // Validate teacherId if provided
-        val targetTeacher = if (role == UserRole.STUDENT && teacherId != null) {
-            val teacherUuid = teacherIdResolver.resolve(teacherId)
-            val teacher = teacherRepository.findById(teacherUuid)
-                .orElseThrow { NotFoundException("Teacher with ID $teacherUuid not found") }
-            if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
-                throw BadRequestException("Teacher with ID $teacherUuid is not approved")
-            }
-            teacher
+        val targetTeacher = if (role == UserRole.STUDENT) {
+            resolveApprovedTeacher(teacherCode, teacherId)
         } else null
 
         // Existing by provider + providerId
@@ -353,7 +352,30 @@ class AuthService(
         return Pair(newUser, true)
     }
 
-    private fun issueTokens(user: User, isNewUser: Boolean = false): AuthResponse {
+    /**
+     * Resolves the teacher from `teacherCode` and/or the deprecated `teacherId` (UUID or code).
+     * Returns null when neither is given. Both given must refer to the same teacher.
+     */
+    private fun resolveApprovedTeacher(teacherCode: String?, teacherId: String?): TeacherProfile? {
+        val code = teacherCode?.takeIf { it.isNotBlank() }
+        val legacy = teacherId?.takeIf { it.isNotBlank() }
+        if (code == null && legacy == null) return null
+
+        val fromCode = code?.let { teacherIdResolver.resolve(it) }
+        val fromLegacy = legacy?.let { teacherIdResolver.resolve(it) }
+        if (fromCode != null && fromLegacy != null && fromCode != fromLegacy) {
+            throw BadRequestException("teacherCode and teacherId refer to different teachers")
+        }
+        val teacherUuid = (fromCode ?: fromLegacy)!!
+        val teacher = teacherRepository.findById(teacherUuid)
+            .orElseThrow { NotFoundException("Teacher with ID $teacherUuid not found") }
+        if (teacher.approvalStatus != TeacherApprovalStatus.APPROVED) {
+            throw BadRequestException("Teacher with ID $teacherUuid is not approved")
+        }
+        return teacher
+    }
+
+    private fun issueTokens(user: User, isNewUser: Boolean = false, teacherCode: String? = null): AuthResponse {
         val access  = jwtService.generateAccessToken(user.id!!, user.role.name)
         val refresh = jwtService.generateRefreshToken(user.id!!)
 
@@ -376,7 +398,8 @@ class AuthService(
             accessToken  = access,
             refreshToken = refresh,
             user         = user.toSummary(profileComplete),
-            isNewUser    = isNewUser
+            isNewUser    = isNewUser,
+            teacherCode  = teacherCode
         )
     }
 

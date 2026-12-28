@@ -200,9 +200,15 @@ The production Compose file (`docker-compose.prod.yml`) activates the `prod` Spr
 
 Every teacher has a short, human-friendly teacher code such as `7K3Q` (4 characters from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, no `0/O/1/I/L`). The teacher UUID is still the primary key and is unchanged.
 
-- Anywhere a public/student API accepts a teacher id (`teacherId` in register/Google login/enroll bodies, `/enrollment/{teacherId}`, `/branding/{teacherId}`, `/teachers/{id}` and its `/availability`, `/reviews`, `/courses`, `/exams` sub-paths, and the `teacherId` query on `/lessons` and `/subscription-plans`), you can send either the UUID or the code. Codes are case-insensitive. An unknown code returns 404.
+- Students link to a teacher with the `teacherCode` field:
+  - `POST /api/v1/auth/register` and `POST /api/v1/auth/google`: `"teacherCode": "QSBT"` creates the student and links them to that teacher.
+  - `POST /api/v1/auth/login`: optional `"teacherCode": "QSBT"`. For a STUDENT, after the password check, the student is linked to that teacher (a withdrawn link is reactivated; already linked is a no-op). Ignored for other roles. Without it, login behaves exactly as before.
+  - Unknown code returns 404 `Teacher not found`. A teacher that is not APPROVED returns 400. A wrong password still returns 401 before any teacher lookup.
+  - `AuthResponse.teacherCode` holds the code of the teacher linked by that request (null when no code was sent).
+  - The old `teacherId` field on register/Google login is deprecated but still works (UUID or code). If both `teacherCode` and `teacherId` are sent they must refer to the same teacher, otherwise 400.
+- Anywhere a public/student API accepts a teacher id (deprecated `teacherId` in register/Google login bodies, the enroll body, `/enrollment/{teacherId}`, `/branding/{teacherId}`, `/teachers/{id}` and its `/availability`, `/reviews`, `/courses`, `/exams` sub-paths, and the `teacherId` query on `/lessons` and `/subscription-plans`), you can send either the UUID or the code. Codes are case-insensitive. An unknown code returns 404.
 - Responses gain an additive `teacherCode` field (teacher profile, teacher cards, enrolled teachers, branding).
-- Login is unchanged. Admin endpoints still take the teacher UUID only.
+- Admin endpoints still take the teacher UUID only.
 ## Database Migrations
 
 Flyway runs automatically on startup. Migrations are in `src/main/resources/db/migration/`.

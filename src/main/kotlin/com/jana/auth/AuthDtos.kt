@@ -14,13 +14,17 @@ data class RegisterRequest(
     @field:NotBlank val fullName: String,
     @field:Size(min = 8, message = "Password must be at least 8 characters") val password: String,
     val role: UserRole = UserRole.STUDENT,
-    @field:Schema(description = "Teacher UUID or 4-character teacher code")
+    @field:Schema(description = "4-character teacher code, e.g. QSBT (case-insensitive). Preferred way to link a student to a teacher.", example = "QSBT")
+    val teacherCode: String? = null,
+    @field:Schema(description = "Deprecated: use teacherCode. Teacher UUID or teacher code. If both are sent they must refer to the same teacher.", deprecated = true)
     val teacherId: String? = null
 )
 
 data class LoginRequest(
     @field:Email val email: String,
-    @field:NotBlank val password: String
+    @field:NotBlank val password: String,
+    @field:Schema(description = "Optional teacher code (e.g. QSBT). For STUDENT accounts, links the student to this approved teacher after the password check; ignored for other roles.", example = "QSBT")
+    val teacherCode: String? = null
 )
 
 data class GoogleLoginRequest(
@@ -29,7 +33,9 @@ data class GoogleLoginRequest(
     val fullName: String? = null,
     val avatarUrl: String? = null,
     val role: UserRole = UserRole.STUDENT,  // used only when creating a new user
-    @field:Schema(description = "Teacher UUID or 4-character teacher code")
+    @field:Schema(description = "4-character teacher code, e.g. QSBT (case-insensitive). Preferred way to link a student to a teacher.", example = "QSBT")
+    val teacherCode: String? = null,
+    @field:Schema(description = "Deprecated: use teacherCode. Teacher UUID or teacher code. If both are sent they must refer to the same teacher.", deprecated = true)
     val teacherId: String? = null
 )
 
@@ -68,7 +74,9 @@ data class AuthResponse(
     val accessToken: String,
     val refreshToken: String,
     val user: UserSummary,
-    val isNewUser: Boolean = false
+    val isNewUser: Boolean = false,
+    @field:Schema(description = "Code of the teacher the student was linked to by this request, null if none")
+    val teacherCode: String? = null
 )
 
 // ─── Extension ────────────────────────────────────────────────────────────────

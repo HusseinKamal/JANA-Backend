@@ -9,6 +9,7 @@ import com.jana.config.JwtProperties
 import com.jana.config.JwtService
 import com.jana.config.LoginRateLimiter
 import com.jana.config.MailProperties
+import com.jana.enrollment.EnrollmentService
 import com.jana.enrollment.TeacherStudentRepository
 import com.jana.parent.ParentProfileRepository
 import com.jana.student.StudentProfile
@@ -61,6 +62,7 @@ class AuthServiceTest {
     private lateinit var loginRateLimiter: LoginRateLimiter
     private lateinit var teacherCodeGenerator: TeacherCodeGenerator
     private lateinit var teacherIdResolver: TeacherIdResolver
+    private lateinit var enrollmentService: EnrollmentService
     private lateinit var authService: AuthService
 
     @BeforeEach
@@ -84,6 +86,7 @@ class AuthServiceTest {
         loginRateLimiter  = mockk()
         teacherCodeGenerator = mockk()
         teacherIdResolver    = mockk()
+        enrollmentService    = mockk(relaxed = true)
 
         justRun { loginRateLimiter.recordFailedAttempt(any()) }
         justRun { loginRateLimiter.reset(any()) }
@@ -104,7 +107,8 @@ class AuthServiceTest {
             emailService                     = emailService,
             loginRateLimiter                 = loginRateLimiter,
             teacherCodeGenerator             = teacherCodeGenerator,
-            teacherIdResolver                = teacherIdResolver
+            teacherIdResolver                = teacherIdResolver,
+            enrollmentService                = enrollmentService
         )
     }
 
@@ -348,6 +352,205 @@ class AuthServiceTest {
         assertFalse(response.isNewUser)
     }
 
+    // ─── teacherCode ──────────────────────────────────────────────────────────
+
+    private fun approvedTeacher(id: UUID, code: String = "QSBT", status: TeacherApprovalStatus = TeacherApprovalStatus.APPROVED) =
+        TeacherProfile(user = User(email = "teacher@test.com", role = UserRole.TEACHER), teacherCode = code, approvalStatus = status)
+            .apply { this.id = id }
+
+    private fun stubRegisterPlumbing(userId: UUID, request: RegisterRequest): StudentProfile {
+        val savedUser = User(email = request.email, fullName = request.fullName, role = UserRole.STUDENT).apply { id = userId }
+        val studentProfile = StudentProfile(user = savedUser).apply { id = UUID.randomUUID() }
+        every { userRepository.existsByEmail(request.email) } returns false
+        every { passwordEncoder.encode(request.password) } returns "hashed_password"
+        every { userRepository.save(any()) } returns savedUser
+        every { studentRepository.save(any()) } returns studentProfile
+        every { teacherStudentRepository.save(any()) } answers { firstArg() }
+        every { emailVerificationTokenRepository.deleteAllByUserId(userId) } returns Unit
+        every { emailVerificationTokenRepository.save(any()) } answers { firstArg() }
+        justRun { emailService.sendOtp(any(), any(), any(), any(), any()) }
+        every { jwtService.generateAccessToken(userId, "STUDENT") } returns "access-token"
+        every { jwtService.generateRefreshToken(userId) } returns "refresh-token"
+        every { refreshTokenRepository.save(any()) } answers { firstArg() }
+        every { studentRepository.existsByUserId(userId) } returns true
+        return studentProfile
+    }
+
+    @Test
+    fun register_withTeacherCode_linksStudent() {
+        val teacherId = UUID.randomUUID()
+        val request = RegisterRequest(
+            email = "student@test.com", fullName = "S", password = "password123", teacherCode = "qsbt"
+        )
+        val studentProfile = stubRegisterPlumbing(UUID.randomUUID(), request)
+        val saved = slot<com.jana.enrollment.TeacherStudent>()
+        every { teacherStudentRepository.save(capture(saved)) } answers { firstArg() }
+        every { teacherIdResolver.resolve("qsbt") } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns Optional.of(approvedTeacher(teacherId))
+
+        val response = authService.register(request)
+
+        assertEquals(teacherId, saved.captured.teacher.id)
+        assertEquals(studentProfile, saved.captured.student)
+        assertEquals("QSBT", response.teacherCode)
+    }
+
+    @Test
+    fun register_withLegacyTeacherId_stillWorks() {
+        val teacherId = UUID.randomUUID()
+        val request = RegisterRequest(
+            email = "student@test.com", fullName = "S", password = "password123", teacherId = teacherId.toString()
+        )
+        stubRegisterPlumbing(UUID.randomUUID(), request)
+        every { teacherIdResolver.resolve(teacherId.toString()) } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns Optional.of(approvedTeacher(teacherId))
+
+        authService.register(request)
+
+        verify(exactly = 1) { teacherStudentRepository.save(any()) }
+    }
+
+    @Test
+    fun register_teacherCodeAndTeacherIdMismatch_throwsBadRequest() {
+        val request = RegisterRequest(
+            email = "student@test.com", fullName = "S", password = "password123",
+            teacherCode = "QSBT", teacherId = "ABCD"
+        )
+        every { userRepository.existsByEmail(request.email) } returns false
+        every { teacherIdResolver.resolve("QSBT") } returns UUID.randomUUID()
+        every { teacherIdResolver.resolve("ABCD") } returns UUID.randomUUID()
+
+        assertThrows<BadRequestException> { authService.register(request) }
+        verify(exactly = 0) { userRepository.save(any()) }
+    }
+
+    @Test
+    fun register_teacherCodeAndTeacherIdSameTeacher_works() {
+        val teacherId = UUID.randomUUID()
+        val request = RegisterRequest(
+            email = "student@test.com", fullName = "S", password = "password123",
+            teacherCode = "QSBT", teacherId = teacherId.toString()
+        )
+        stubRegisterPlumbing(UUID.randomUUID(), request)
+        every { teacherIdResolver.resolve("QSBT") } returns teacherId
+        every { teacherIdResolver.resolve(teacherId.toString()) } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns Optional.of(approvedTeacher(teacherId))
+
+        authService.register(request)
+
+        verify(exactly = 1) { teacherStudentRepository.save(any()) }
+    }
+
+    private fun stubLogin(role: UserRole, userId: UUID, request: LoginRequest) {
+        val user = User(email = request.email, passwordHash = "hashed_password", role = role, status = UserStatus.ACTIVE)
+            .apply { id = userId }
+        every { userRepository.findByEmail(request.email) } returns Optional.of(user)
+        every { passwordEncoder.matches(request.password, "hashed_password") } returns true
+        every { jwtService.generateAccessToken(userId, role.name) } returns "access-token"
+        every { jwtService.generateRefreshToken(userId) } returns "refresh-token"
+        every { refreshTokenRepository.save(any()) } answers { firstArg() }
+        every { studentRepository.existsByUserId(userId) } returns true
+        every { teacherRepository.existsByUserId(userId) } returns true
+    }
+
+    @Test
+    fun login_withTeacherCode_linksUnlinkedStudent() {
+        val userId = UUID.randomUUID()
+        val teacherId = UUID.randomUUID()
+        val request = LoginRequest(email = "s@test.com", password = "password123", teacherCode = "qsbt")
+        stubLogin(UserRole.STUDENT, userId, request)
+        every { teacherIdResolver.resolve("qsbt") } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns Optional.of(approvedTeacher(teacherId))
+
+        val response = authService.login(request, "127.0.0.1")
+
+        verify(exactly = 1) { enrollmentService.ensureEnrolled(userId, teacherId) }
+        assertEquals("QSBT", response.teacherCode)
+    }
+
+    @Test
+    fun login_withTeacherCode_alreadyLinked_isIdempotent() {
+        // ensureEnrolled is the idempotent link operation (no-op when ACTIVE); login only delegates to it
+        val userId = UUID.randomUUID()
+        val teacherId = UUID.randomUUID()
+        val request = LoginRequest(email = "s@test.com", password = "password123", teacherCode = "QSBT")
+        stubLogin(UserRole.STUDENT, userId, request)
+        every { teacherIdResolver.resolve("QSBT") } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns Optional.of(approvedTeacher(teacherId))
+
+        authService.login(request, "127.0.0.1")
+        authService.login(request, "127.0.0.1")
+
+        verify(exactly = 0) { teacherStudentRepository.save(any()) }
+        verify(exactly = 2) { enrollmentService.ensureEnrolled(userId, teacherId) }
+    }
+
+    @Test
+    fun login_withUnknownTeacherCode_throwsNotFound() {
+        val userId = UUID.randomUUID()
+        val request = LoginRequest(email = "s@test.com", password = "password123", teacherCode = "ZZZZ")
+        stubLogin(UserRole.STUDENT, userId, request)
+        every { teacherIdResolver.resolve("ZZZZ") } throws NotFoundException("Teacher not found")
+
+        assertThrows<NotFoundException> { authService.login(request, "127.0.0.1") }
+        verify(exactly = 0) { enrollmentService.ensureEnrolled(any(), any()) }
+    }
+
+    @Test
+    fun login_withUnapprovedTeacher_throwsBadRequest() {
+        val userId = UUID.randomUUID()
+        val teacherId = UUID.randomUUID()
+        val request = LoginRequest(email = "s@test.com", password = "password123", teacherCode = "QSBT")
+        stubLogin(UserRole.STUDENT, userId, request)
+        every { teacherIdResolver.resolve("QSBT") } returns teacherId
+        every { teacherRepository.findById(teacherId) } returns
+            Optional.of(approvedTeacher(teacherId, status = TeacherApprovalStatus.PENDING))
+
+        assertThrows<BadRequestException> { authService.login(request, "127.0.0.1") }
+        verify(exactly = 0) { enrollmentService.ensureEnrolled(any(), any()) }
+    }
+
+    @Test
+    fun login_wrongPasswordWithCode_unauthorizedAndNoTeacherLookup() {
+        val user = User(email = "s@test.com", passwordHash = "hashed_password", role = UserRole.STUDENT, status = UserStatus.ACTIVE)
+            .apply { id = UUID.randomUUID() }
+        val request = LoginRequest(email = "s@test.com", password = "wrong", teacherCode = "QSBT")
+        every { userRepository.findByEmail(request.email) } returns Optional.of(user)
+        every { passwordEncoder.matches(request.password, "hashed_password") } returns false
+
+        assertThrows<UnauthorizedException> { authService.login(request, "127.0.0.1") }
+
+        verify(exactly = 1) { loginRateLimiter.recordFailedAttempt("127.0.0.1") }
+        verify(exactly = 0) { teacherIdResolver.resolve(any()) }
+        verify(exactly = 0) { teacherRepository.findById(any<UUID>()) }
+        verify(exactly = 0) { enrollmentService.ensureEnrolled(any(), any()) }
+    }
+
+    @Test
+    fun login_withoutTeacherCode_doesNotTouchTeachers() {
+        val userId = UUID.randomUUID()
+        val request = LoginRequest(email = "s@test.com", password = "password123")
+        stubLogin(UserRole.STUDENT, userId, request)
+
+        val response = authService.login(request, "127.0.0.1")
+
+        assertEquals(null, response.teacherCode)
+        verify(exactly = 0) { teacherIdResolver.resolve(any()) }
+        verify(exactly = 0) { enrollmentService.ensureEnrolled(any(), any()) }
+    }
+
+    @Test
+    fun login_teacherWithCode_ignoresCode() {
+        val userId = UUID.randomUUID()
+        val request = LoginRequest(email = "t@test.com", password = "password123", teacherCode = "QSBT")
+        stubLogin(UserRole.TEACHER, userId, request)
+
+        val response = authService.login(request, "127.0.0.1")
+
+        assertNotNull(response.accessToken)
+        verify(exactly = 0) { teacherIdResolver.resolve(any()) }
+        verify(exactly = 0) { enrollmentService.ensureEnrolled(any(), any()) }
+    }
     @Test
     fun login_wrongPassword_throwsUnauthorized() {
         val userId = UUID.randomUUID()
