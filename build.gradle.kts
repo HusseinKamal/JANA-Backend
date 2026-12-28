@@ -87,6 +87,16 @@ tasks.withType<Test> {
     useJUnitPlatform()
 }
 
+// Dev only: seeds live lessons for test@jana.com from teacher QSBT (see scripts/dev-seed/test-student-lives.sql).
+tasks.register<JavaExec>("seedTestStudentLives") {
+    group = "dev"
+    description = "Seeds previous/live/next/upcoming lessons for test@jana.com (dev DB only)"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.sun.tools.javac.launcher.Main")
+    args("scripts/dev-seed/SqlRunner.java", "scripts/dev-seed/test-student-lives.sql")
+    workingDir = rootProject.projectDir
+}
+
 // Local dev: `gradlew bootRun` loads variables from .env so they don't have to be set by hand.
 // Variables already set in the shell take precedence over .env.
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {

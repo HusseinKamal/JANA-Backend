@@ -101,6 +101,20 @@ export $(grep -v '^#' .env | xargs)
 
 ---
 
+### Dev seed: live lessons for `test@jana.com`
+
+Dev only, never run against production. With the student `test@jana.com` registered (teacher code `QSBT`),
+this adds 3 previous, 1 live, 1 next and 4 upcoming lessons from teacher QSBT. It reads `DB_*` from `.env`
+and is safe to re-run (it replaces its own `[TEST]` rows and refreshes the dates):
+
+```powershell
+.\gradlew.bat seedTestStudentLives
+```
+
+The SQL lives in `scripts/dev-seed/test-student-lives.sql`.
+
+---
+
 ## Production Deployment
 
 ```bash
