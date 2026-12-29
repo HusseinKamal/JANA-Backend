@@ -1,5 +1,6 @@
 package com.jana.teacher
 
+import com.jana.auth.User
 import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
@@ -21,6 +22,7 @@ import java.math.RoundingMode
 import java.util.UUID
 
 @Service
+@Transactional
 class TeacherService(
     private val teacherRepository: TeacherRepository,
     private val userRepository: UserRepository,
@@ -30,6 +32,7 @@ class TeacherService(
     private val teacherCodeGenerator: TeacherCodeGenerator
 ) {
 
+    @Transactional(readOnly = true)
     fun getMyProfile(userId: UUID): TeacherProfileResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { NotFoundException("User not found") }
@@ -44,7 +47,6 @@ class TeacherService(
         return toFullResponse(profile)
     }
 
-    @Transactional
     fun updateMyProfile(userId: UUID, req: UpdateTeacherProfileRequest): TeacherProfileResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { NotFoundException("User not found") }
@@ -78,6 +80,7 @@ class TeacherService(
         return toPublicResponse(profile, subjects, reviewCount)
     }
 
+    @Transactional(readOnly = true)
     fun browseTeachers(
         subjectId: UUID?,
         search: String?,
@@ -118,7 +121,7 @@ class TeacherService(
 
         // Full-text search on user.fullName
         if (!search.isNullOrBlank()) {
-            val userJoin = root.join<TeacherProfile, com.jana.auth.User>("user")
+            val userJoin = root.join<TeacherProfile, User>("user")
             predicates += cb.like(
                 cb.lower(userJoin.get("fullName")),
                 "%${search.lowercase()}%"
@@ -135,7 +138,6 @@ class TeacherService(
         cb.and(*predicates.toTypedArray())
     }
 
-    @Transactional
     fun addSubject(userId: UUID, subjectId: UUID): SubjectResponse {
         val profile = teacherRepository.findByUserId(userId)
             .orElseThrow { NotFoundException("Teacher profile not found") }
@@ -149,7 +151,6 @@ class TeacherService(
         return subject.toResponse()
     }
 
-    @Transactional
     fun removeSubject(userId: UUID, subjectId: UUID) {
         val profile = teacherRepository.findByUserId(userId)
             .orElseThrow { NotFoundException("Teacher profile not found") }
@@ -158,6 +159,7 @@ class TeacherService(
         teacherSubjectRepository.deleteByTeacherIdAndSubjectId(profile.id!!, subjectId)
     }
 
+    @Transactional(readOnly = true)
     fun getMySubjects(userId: UUID): List<SubjectResponse> {
         val profile = teacherRepository.findByUserId(userId)
             .orElseThrow { NotFoundException("Teacher profile not found") }
@@ -165,7 +167,6 @@ class TeacherService(
             .map { it.subject.toResponse() }
     }
 
-    @Transactional
     fun recalculateAverageRating(teacherProfileId: UUID) {
         val profile = teacherRepository.findById(teacherProfileId)
             .orElseThrow { NotFoundException("Teacher not found") }

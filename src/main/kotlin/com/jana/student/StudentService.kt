@@ -7,11 +7,13 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 @Service
+@Transactional
 class StudentService(
     private val studentRepository: StudentRepository,
     private val userRepository: UserRepository
 ) {
 
+    @Transactional(readOnly = true)
     fun getMyProfile(userId: UUID): StudentProfileResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { NotFoundException("User not found") }
@@ -22,7 +24,6 @@ class StudentService(
         return toResponse(profile)
     }
 
-    @Transactional
     fun updateMyProfile(userId: UUID, req: UpdateStudentProfileRequest): StudentProfileResponse {
         val user = userRepository.findById(userId)
             .orElseThrow { NotFoundException("User not found") }
