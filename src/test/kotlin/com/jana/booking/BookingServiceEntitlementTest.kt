@@ -9,6 +9,7 @@ import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
 import com.jana.lesson.LessonType
 import com.jana.student.StudentRepository
+import com.jana.subject.Subject
 import com.jana.subscription.PlanStatus
 import com.jana.subscription.StudentSubscription
 import com.jana.subscription.StudentSubscriptionRepository
@@ -20,7 +21,6 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
-import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -78,8 +78,6 @@ class BookingServiceEntitlementTest {
         )
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
     private fun buildLessonMock(price: BigDecimal = BigDecimal.ZERO): Lesson {
         val statusHolder   = arrayOf(LessonStatus.SCHEDULED)
         val enrolledHolder = arrayOf(0)
@@ -89,7 +87,7 @@ class BookingServiceEntitlementTest {
         val teacherUserMock = mockk<User>().also { every { it.fullName } returns "Test Teacher" }
         every { teacherMock.user } returns teacherUserMock
 
-        val subjectMock = mockk<com.jana.subject.Subject>().also { s ->
+        val subjectMock = mockk<Subject>().also { s ->
             every { s.id }   returns subjectId
             every { s.name } returns "Math"
         }
@@ -134,8 +132,6 @@ class BookingServiceEntitlementTest {
             every { sub.remainingCredits = any() }     answers { creditsHolder[0] = firstArg() }
         }
     }
-
-    // ── Tests ─────────────────────────────────────────────────────────────────
 
     @Test
     fun bookLesson_freeLesson_noSubscriptionRequired() {
@@ -243,12 +239,14 @@ class BookingServiceEntitlementTest {
 
         val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
 
+        val enrolledHolder    = arrayOf(1)
         val bookingLessonMock = mockk<Lesson>().also { l ->
-            every { l.id }     returns lessonId
-            every { l.status } returns LessonStatus.SCHEDULED
+            every { l.id }                     returns lessonId
+            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.enrolledCount }          answers { enrolledHolder[0] }
+            every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }
 
-        // Real Booking with PAID status
         val booking = Booking(
             lesson        = bookingLessonMock,
             student       = studentMock,
@@ -257,19 +255,11 @@ class BookingServiceEntitlementTest {
             bookedAt      = Instant.now()
         ).also { it.id = bookingId }
 
-        // Locked lesson for enrolledCount decrement
-        val enrolledHolder = arrayOf(1)
-        val lockedLesson   = buildLessonMock(price = BigDecimal("100")).also { l ->
-            every { l.enrolledCount }         answers { enrolledHolder[0] }
-            every { l.enrolledCount = any() } answers { enrolledHolder[0] = firstArg() }
-        }
-
-        // Also stub toResponse() fields on bookingLessonMock
-        val teacherMock     = mockk<com.jana.teacher.TeacherProfile>()
+        val teacherMock     = mockk<TeacherProfile>()
         val teacherUserMock = mockk<User>().also { every { it.fullName } returns "Teacher" }
         every { teacherMock.user }   returns teacherUserMock
         every { teacherMock.userId } returns teacherUserId
-        val subjectMock = mockk<com.jana.subject.Subject>().also {
+        val subjectMock = mockk<Subject>().also {
             every { it.name } returns "Math"
         }
         every { bookingLessonMock.teacher } returns teacherMock
@@ -280,8 +270,7 @@ class BookingServiceEntitlementTest {
 
         every { bookingRepository.findById(bookingId) }         returns Optional.of(booking)
         every { bookingRepository.save(booking) }               returns booking
-        every { lessonRepository.findByIdForUpdate(lessonId) }  returns Optional.of(lockedLesson)
-        every { lessonRepository.save(lockedLesson) }           returns lockedLesson
+        every { lessonRepository.save(bookingLessonMock) }     returns bookingLessonMock
         every { studentSubscriptionRepository.findActiveByStudentId(studentUserId, any()) } returns listOf(subMock)
         every { studentSubscriptionRepository.findByIdForUpdate(subMock.id!!) }             returns Optional.of(subMock)
         every { studentSubscriptionRepository.save(subMock) }                               returns subMock
@@ -296,12 +285,14 @@ class BookingServiceEntitlementTest {
     fun cancelBooking_freeLesson_noRefund() {
         val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
 
+        val enrolledHolder    = arrayOf(1)
         val bookingLessonMock = mockk<Lesson>().also { l ->
-            every { l.id }     returns lessonId
-            every { l.status } returns LessonStatus.SCHEDULED
+            every { l.id }                     returns lessonId
+            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.enrolledCount }          answers { enrolledHolder[0] }
+            every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }
 
-        // Real Booking with WAIVED status
         val booking = Booking(
             lesson        = bookingLessonMock,
             student       = studentMock,
@@ -310,19 +301,11 @@ class BookingServiceEntitlementTest {
             bookedAt      = Instant.now()
         ).also { it.id = bookingId }
 
-        // Locked lesson for enrolledCount decrement
-        val enrolledHolder = arrayOf(1)
-        val lockedLesson   = buildLessonMock(price = BigDecimal.ZERO).also { l ->
-            every { l.enrolledCount }         answers { enrolledHolder[0] }
-            every { l.enrolledCount = any() } answers { enrolledHolder[0] = firstArg() }
-        }
-
-        // Also stub toResponse() fields on bookingLessonMock
-        val teacherMock     = mockk<com.jana.teacher.TeacherProfile>()
+        val teacherMock     = mockk<TeacherProfile>()
         val teacherUserMock = mockk<User>().also { every { it.fullName } returns "Teacher" }
         every { teacherMock.user }   returns teacherUserMock
         every { teacherMock.userId } returns teacherUserId
-        val subjectMock = mockk<com.jana.subject.Subject>().also {
+        val subjectMock = mockk<Subject>().also {
             every { it.name } returns "Math"
         }
         every { bookingLessonMock.teacher } returns teacherMock
@@ -333,8 +316,7 @@ class BookingServiceEntitlementTest {
 
         every { bookingRepository.findById(bookingId) }         returns Optional.of(booking)
         every { bookingRepository.save(booking) }               returns booking
-        every { lessonRepository.findByIdForUpdate(lessonId) }  returns Optional.of(lockedLesson)
-        every { lessonRepository.save(lockedLesson) }           returns lockedLesson
+        every { lessonRepository.save(bookingLessonMock) }     returns bookingLessonMock
 
         bookingService.cancelBooking(studentUserId, bookingId)
 

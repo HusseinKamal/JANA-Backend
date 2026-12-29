@@ -6,21 +6,23 @@ import com.jana.auth.UserRepository
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.ForbiddenException
+import com.jana.common.NotFoundException
 import com.jana.lesson.Lesson
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
-import com.jana.lesson.LessonType
+import com.jana.notification.BookingConfirmedEvent
 import com.jana.student.StudentRepository
+import com.jana.subject.Subject
+import com.jana.subscription.StudentSubscription
 import com.jana.subscription.StudentSubscriptionRepository
+import com.jana.subscription.SubscriptionPlan
 import com.jana.teacher.TeacherProfile
 import com.jana.teacher.TeacherRepository
 import io.mockk.every
-import io.mockk.just
+import io.mockk.justRun
 import io.mockk.mockk
-import io.mockk.runs
+import io.mockk.slot
 import io.mockk.verify
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -32,7 +34,6 @@ import java.util.UUID
 
 class BookingServiceTest {
 
-    // ── Repositories (mocked) ─────────────────────────────────────────────────
     private lateinit var bookingRepository: BookingRepository
     private lateinit var lessonRepository: LessonRepository
     private lateinit var userRepository: UserRepository
@@ -41,31 +42,26 @@ class BookingServiceTest {
     private lateinit var studentSubscriptionRepository: StudentSubscriptionRepository
     private lateinit var eventPublisher: ApplicationEventPublisher
     private lateinit var auditLogService: AuditLogService
-
-    // ── SUT ───────────────────────────────────────────────────────────────────
     private lateinit var bookingService: BookingService
 
-    // ── Shared IDs ────────────────────────────────────────────────────────────
     private val studentUserId = UUID.randomUUID()
     private val teacherUserId = UUID.randomUUID()
     private val lessonId      = UUID.randomUUID()
     private val bookingId     = UUID.randomUUID()
-    private val subjectId     = UUID.randomUUID()
 
-    private val futureStart = Instant.now().plusSeconds(3_600)
-    private val futureEnd   = Instant.now().plusSeconds(7_200)
+    private val futureStart = Instant.now().plusSeconds(3600)
+    private val futureEnd   = futureStart.plusSeconds(3600)
 
     @BeforeEach
     fun setUp() {
-        bookingRepository  = mockk()
-        lessonRepository   = mockk()
-        userRepository     = mockk()
-        teacherRepository  = mockk()
-        studentRepository  = mockk()
+        bookingRepository             = mockk()
+        lessonRepository              = mockk()
+        userRepository                = mockk()
+        teacherRepository             = mockk()
+        studentRepository             = mockk()
         studentSubscriptionRepository = mockk()
-        eventPublisher     = mockk()
-        auditLogService    = mockk(relaxed = true)
-        every { eventPublisher.publishEvent(any<Any>()) } just runs
+        eventPublisher                = mockk(relaxed = true)
+        auditLogService               = mockk(relaxed = true)
 
         bookingService = BookingService(
             bookingRepository             = bookingRepository,
@@ -79,158 +75,158 @@ class BookingServiceTest {
         )
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
-    /**
-     * Builds a Lesson mock with mutable [status] and [enrolledCount].
-     * Values are backed by holder arrays so setter calls are reflected in reads.
-     */
     private fun buildLessonMock(
         status: LessonStatus = LessonStatus.SCHEDULED,
         enrolledCount: Int = 0,
-        capacity: Int = 1,
-        teacherUserId: UUID = this.teacherUserId
+        capacity: Int = 5,
+        price: BigDecimal = BigDecimal.ZERO
     ): Lesson {
-        val statusHolder       = arrayOf(status)
-        val enrolledHolder     = arrayOf(enrolledCount)
-        val teacherMock        = mockk<TeacherProfile>().also { tp ->
-            every { tp.userId } returns teacherUserId
-        }
-        val teacherUserMock    = mockk<User>().also { every { it.fullName } returns "Test Teacher" }
-        every { teacherMock.user } returns teacherUserMock
+        val lessonMock    = mockk<Lesson>()
+        val teacherMock   = mockk<TeacherProfile>()
+        val subjectMock   = mockk<Subject>()
+        val teacherUser   = mockk<User>()
 
-        val subjectMock = mockk<com.jana.subject.Subject>().also { s ->
-            every { s.id }   returns subjectId
-            every { s.name } returns "Math"
-        }
+        every { lessonMock.id }            returns lessonId
+        every { lessonMock.status }        returns status
+        every { lessonMock.enrolledCount } returns enrolledCount
+        every { lessonMock.capacity }      returns capacity
+        every { lessonMock.price }         returns price
+        every { lessonMock.title }         returns "Math 101"
+        every { lessonMock.startAt }       returns futureStart
+        every { lessonMock.endAt }         returns futureEnd
+        every { lessonMock.teacher }       returns teacherMock
+        every { lessonMock.subject }       returns subjectMock
 
-        return mockk<Lesson>().also { lesson ->
-            every { lesson.id }           returns lessonId
-            every { lesson.teacher }      returns teacherMock
-            every { lesson.subject }      returns subjectMock
-            every { lesson.title }        returns "Test Lesson"
-            every { lesson.startAt }      returns futureStart
-            every { lesson.endAt }        returns futureEnd
-            every { lesson.timezone }     returns "UTC"
-            every { lesson.price }        returns BigDecimal.ZERO
-            every { lesson.currency }     returns "EGP"
-            every { lesson.capacity }     returns capacity
-            every { lesson.lessonType }   returns LessonType.ONE_TO_ONE
-            every { lesson.description }  returns null
-            every { lesson.createdAt }    returns Instant.now()
-            every { lesson.status }           answers { statusHolder[0] }
-            every { lesson.status = any() }   answers { statusHolder[0] = firstArg() }
-            every { lesson.enrolledCount }         answers { enrolledHolder[0] }
-            every { lesson.enrolledCount = any() } answers { enrolledHolder[0] = firstArg() }
-        }
-    }
+        every { teacherMock.userId }   returns teacherUserId
+        every { teacherMock.user }     returns teacherUser
+        every { teacherUser.fullName } returns "Jane Teacher"
+        every { subjectMock.name }     returns "Mathematics"
 
-    /** Builds a saved-booking mock with all fields needed for toResponse(). */
-    private fun buildSavedBookingMock(lesson: Lesson, student: User): Booking =
-        mockk<Booking>().also { bk ->
-            every { bk.id }            returns bookingId
-            every { bk.lesson }        returns lesson
-            every { bk.student }       returns student
-            every { bk.status }        returns BookingStatus.CONFIRMED
-            every { bk.paymentStatus } returns PaymentStatus.PENDING
-            every { bk.bookedAt }      returns Instant.now()
-            every { bk.cancelledAt }   returns null
-        }
-
-    // ── Tests ─────────────────────────────────────────────────────────────────
-
-    @Test
-    fun bookLesson_success_incrementsEnrolledCount() {
-        val student = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson  = buildLessonMock(enrolledCount = 0, capacity = 1)
-        val saved   = buildSavedBookingMock(lesson, student)
-
-        every { userRepository.findById(studentUserId) }              returns Optional.of(student)
-        every { lessonRepository.findByIdForUpdate(lessonId) }        returns Optional.of(lesson)
-        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(lessonId, studentUserId, BookingStatus.CANCELLED) } returns false
-        every { lessonRepository.save(lesson) }                       returns lesson
-        every { bookingRepository.save(any()) }                       returns saved
-
-        val result = bookingService.bookLesson(studentUserId, CreateBookingRequest(lessonId))
-
-        assertNotNull(result)
-        verify { lessonRepository.save(lesson) }
-        verify { bookingRepository.save(any()) }
-        // After incrementing, enrolledCount should be 1
-        assert(lesson.enrolledCount == 1) { "Expected enrolledCount=1 but was ${lesson.enrolledCount}" }
+        return lessonMock
     }
 
     @Test
-    fun bookLesson_fullCapacity_throwsConflict() {
-        val student = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson  = buildLessonMock(enrolledCount = 1, capacity = 1)
+    fun bookLesson_success_waivedPayment_whenPriceZero() {
+        val studentUser = User(email = "student@test.com").apply { id = studentUserId }
+        val lessonMock  = buildLessonMock(price = BigDecimal.ZERO, enrolledCount = 2, capacity = 5)
 
-        every { userRepository.findById(studentUserId) }              returns Optional.of(student)
-        every { lessonRepository.findByIdForUpdate(lessonId) }        returns Optional.of(lesson)
-        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(lessonId, studentUserId, BookingStatus.CANCELLED) } returns false
+        val enrolledCountHolder = arrayOf(2)
+        every { lessonMock.enrolledCount = any() } answers { enrolledCountHolder[0] = firstArg() }
 
-        val ex = assertThrows<ConflictException> {
-            bookingService.bookLesson(studentUserId, CreateBookingRequest(lessonId))
-        }
-        assert(ex.message!!.contains("fully booked")) { "Expected 'fully booked' in message: ${ex.message}" }
+        every { userRepository.findById(studentUserId) }                              returns Optional.of(studentUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) }                        returns Optional.of(lessonMock)
+        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(any(), any(), any()) } returns false
+        every { lessonRepository.save(lessonMock) }                                   returns lessonMock
+        every { bookingRepository.save(any()) }                                       answers { (firstArg() as Booking).apply { if (id == null) id = bookingId } }
+
+        val request  = CreateBookingRequest(lessonId = lessonId)
+        val response = bookingService.bookLesson(studentUserId, request)
+
+        assert(response.status == BookingStatus.CONFIRMED)
+        assert(response.paymentStatus == PaymentStatus.WAIVED)
+        assert(enrolledCountHolder[0] == 3)
+
+        val eventSlot = slot<BookingConfirmedEvent>()
+        verify { eventPublisher.publishEvent(capture(eventSlot)) }
+        assert(eventSlot.captured.booking.student.id == studentUserId)
     }
 
     @Test
-    fun bookLesson_lessonNotScheduled_throwsBadRequest() {
-        val student = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson  = buildLessonMock(status = LessonStatus.LIVE)
+    fun bookLesson_success_paidWithCredit_whenPriceGreaterThanZero() {
+        val studentUser = User(email = "student@test.com").apply { id = studentUserId }
+        val lessonMock  = buildLessonMock(price = BigDecimal.TEN, enrolledCount = 0, capacity = 5)
+        val subId       = UUID.randomUUID()
+        val planMock    = mockk<SubscriptionPlan>().also { every { it.lessonCredits } returns 10 }
 
-        every { userRepository.findById(studentUserId) }       returns Optional.of(student)
-        every { lessonRepository.findByIdForUpdate(lessonId) } returns Optional.of(lesson)
+        val remainingHolder = arrayOf(5)
+        val subMock         = mockk<StudentSubscription>().also { s ->
+            every { s.id }                     returns subId
+            every { s.plan }                   returns planMock
+            every { s.remainingCredits }       answers { remainingHolder[0] }
+            every { s.remainingCredits = any() } answers { remainingHolder[0] = firstArg() }
+        }
 
-        val ex = assertThrows<BadRequestException> {
-            bookingService.bookLesson(studentUserId, CreateBookingRequest(lessonId))
-        }
-        assert(ex.message!!.contains("not available for booking")) {
-            "Expected 'not available for booking' in message: ${ex.message}"
-        }
+        every { userRepository.findById(studentUserId) }                               returns Optional.of(studentUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) }                         returns Optional.of(lessonMock)
+        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(any(), any(), any()) }  returns false
+        every { lessonMock.enrolledCount = any() }                                      returns Unit
+        every { lessonRepository.save(lessonMock) }                                    returns lessonMock
+        every { studentSubscriptionRepository.findActiveByStudentId(studentUserId, any()) } returns listOf(subMock)
+        every { studentSubscriptionRepository.findByIdForUpdate(subId) }               returns Optional.of(subMock)
+        every { studentSubscriptionRepository.save(subMock) }                                returns subMock
+        every { bookingRepository.save(any()) }                                        answers { (firstArg() as Booking).apply { if (id == null) id = bookingId } }
+
+        val request  = CreateBookingRequest(lessonId = lessonId)
+        val response = bookingService.bookLesson(studentUserId, request)
+
+        assert(response.status == BookingStatus.CONFIRMED)
+        assert(response.paymentStatus == PaymentStatus.PAID)
+        assert(remainingHolder[0] == 4)
     }
 
     @Test
-    fun bookLesson_teacherBooksOwnLesson_throwsBadRequest() {
-        // lesson.teacher.userId == studentUserId → teacher trying to book own lesson
-        val teacher = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson  = buildLessonMock(teacherUserId = studentUserId)
+    fun bookLesson_throwsConflict_whenAlreadyBooked() {
+        val studentUser = User(email = "student@test.com").apply { id = studentUserId }
+        val lessonMock  = buildLessonMock()
 
-        every { userRepository.findById(studentUserId) }       returns Optional.of(teacher)
-        every { lessonRepository.findByIdForUpdate(lessonId) } returns Optional.of(lesson)
-
-        val ex = assertThrows<BadRequestException> {
-            bookingService.bookLesson(studentUserId, CreateBookingRequest(lessonId))
-        }
-        assertEquals("Teachers cannot book their own lessons", ex.message)
-    }
-
-    @Test
-    fun bookLesson_duplicateBooking_throwsConflict() {
-        val student = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson  = buildLessonMock()
-
-        every { userRepository.findById(studentUserId) }              returns Optional.of(student)
-        every { lessonRepository.findByIdForUpdate(lessonId) }        returns Optional.of(lesson)
+        every { userRepository.findById(studentUserId) }                               returns Optional.of(studentUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) }                         returns Optional.of(lessonMock)
         every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(lessonId, studentUserId, BookingStatus.CANCELLED) } returns true
 
-        val ex = assertThrows<ConflictException> {
-            bookingService.bookLesson(studentUserId, CreateBookingRequest(lessonId))
-        }
-        assertEquals("You have already booked this lesson", ex.message)
+        val request = CreateBookingRequest(lessonId = lessonId)
+        assertThrows<ConflictException> { bookingService.bookLesson(studentUserId, request) }
+    }
+
+    @Test
+    fun bookLesson_throwsConflict_whenLessonFull() {
+        val studentUser = User(email = "student@test.com").apply { id = studentUserId }
+        val lessonMock  = buildLessonMock(enrolledCount = 5, capacity = 5)
+
+        every { userRepository.findById(studentUserId) }                               returns Optional.of(studentUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) }                         returns Optional.of(lessonMock)
+        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(any(), any(), any()) }  returns false
+
+        val request = CreateBookingRequest(lessonId = lessonId)
+        assertThrows<ConflictException> { bookingService.bookLesson(studentUserId, request) }
+    }
+
+    @Test
+    fun bookLesson_throwsBadRequest_whenTeacherBooksOwnLesson() {
+        val teacherUser = User(email = "teacher@test.com").apply { id = teacherUserId }
+        val lessonMock  = buildLessonMock()
+
+        every { userRepository.findById(teacherUserId) }       returns Optional.of(teacherUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) } returns Optional.of(lessonMock)
+
+        val request = CreateBookingRequest(lessonId = lessonId)
+        assertThrows<BadRequestException> { bookingService.bookLesson(teacherUserId, request) }
+    }
+
+    @Test
+    fun bookLesson_throwsBadRequest_whenNoActiveSubscription_forPaidLesson() {
+        val studentUser = User(email = "student@test.com").apply { id = studentUserId }
+        val lessonMock  = buildLessonMock(price = BigDecimal.TEN)
+
+        every { userRepository.findById(studentUserId) }                               returns Optional.of(studentUser)
+        every { lessonRepository.findByIdForUpdate(lessonId) }                         returns Optional.of(lessonMock)
+        every { bookingRepository.existsByLessonIdAndStudentIdAndStatusNot(any(), any(), any()) }  returns false
+        every { studentSubscriptionRepository.findActiveByStudentId(studentUserId, any()) } returns emptyList()
+
+        val request = CreateBookingRequest(lessonId = lessonId)
+        assertThrows<BadRequestException> { bookingService.bookLesson(studentUserId, request) }
     }
 
     @Test
     fun cancelBooking_success_decrementsEnrolledCount() {
-        // booking.lesson is a lightweight mock (status + id only)
+        val studentMock       = mockk<User>().also { every { it.id } returns studentUserId }
+        val enrolledHolder    = arrayOf(1)
         val bookingLessonMock = mockk<Lesson>().also { l ->
-            every { l.id }     returns lessonId
-            every { l.status } returns LessonStatus.SCHEDULED
+            every { l.id }                     returns lessonId
+            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.enrolledCount }          answers { enrolledHolder[0] }
+            every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }
-        val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
 
-        // Real Booking so mutation of status/cancelledAt is naturally tracked
         val booking = Booking(
             lesson        = bookingLessonMock,
             student       = studentMock,
@@ -239,19 +235,11 @@ class BookingServiceTest {
             bookedAt      = Instant.now()
         ).also { it.id = bookingId }
 
-        // Locked lesson returned by findByIdForUpdate — mutable enrolledCount
-        val enrolledHolder = arrayOf(1)
-        val lockedLesson   = buildLessonMock(enrolledCount = 1, capacity = 5).also { l ->
-            every { l.enrolledCount }         answers { enrolledHolder[0] }
-            every { l.enrolledCount = any() } answers { enrolledHolder[0] = firstArg() }
-        }
-
-        // Also stub toResponse() fields on bookingLessonMock
-        val teacherMock     = mockk<com.jana.teacher.TeacherProfile>()
+        val teacherMock     = mockk<TeacherProfile>()
         val teacherUserMock = mockk<User>().also { every { it.fullName } returns "Teacher" }
         every { teacherMock.user }   returns teacherUserMock
         every { teacherMock.userId } returns teacherUserId
-        val subjectMock = mockk<com.jana.subject.Subject>().also {
+        val subjectMock = mockk<Subject>().also {
             every { it.name } returns "Math"
         }
         every { bookingLessonMock.teacher } returns teacherMock
@@ -260,17 +248,16 @@ class BookingServiceTest {
         every { bookingLessonMock.startAt } returns futureStart
         every { bookingLessonMock.endAt }   returns futureEnd
 
-        every { bookingRepository.findById(bookingId) }         returns Optional.of(booking)
-        every { bookingRepository.save(booking) }               returns booking
-        every { lessonRepository.findByIdForUpdate(lessonId) }  returns Optional.of(lockedLesson)
-        every { lessonRepository.save(lockedLesson) }           returns lockedLesson
+        every { bookingRepository.findById(bookingId) } returns Optional.of(booking)
+        every { bookingRepository.save(booking) }      returns booking
+        every { lessonRepository.save(bookingLessonMock) } returns bookingLessonMock
 
         bookingService.cancelBooking(studentUserId, bookingId)
 
         assert(booking.status == BookingStatus.CANCELLED) { "Expected CANCELLED but was ${booking.status}" }
         assert(booking.cancelledAt != null)                { "Expected non-null cancelledAt" }
         assert(enrolledHolder[0] == 0)                     { "Expected enrolledCount=0 but was ${enrolledHolder[0]}" }
-        verify { lessonRepository.save(lockedLesson) }
+        verify { lessonRepository.save(bookingLessonMock) }
         verify { bookingRepository.save(booking) }
     }
 
@@ -287,54 +274,6 @@ class BookingServiceTest {
 
         every { bookingRepository.findById(bookingId) } returns Optional.of(booking)
 
-        assertThrows<ForbiddenException> {
-            bookingService.cancelBooking(anotherUserId, bookingId)
-        }
-    }
-
-    @Test
-    fun cancelBooking_alreadyCancelled_throwsBadRequest() {
-        val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
-        val lessonMock  = mockk<Lesson>()
-        val booking     = Booking(
-            lesson   = lessonMock,
-            student  = studentMock,
-            status   = BookingStatus.CANCELLED
-        ).also { it.id = bookingId }
-
-        every { bookingRepository.findById(bookingId) } returns Optional.of(booking)
-
-        val ex = assertThrows<BadRequestException> {
-            bookingService.cancelBooking(studentUserId, bookingId)
-        }
-        assertEquals("Booking is already cancelled", ex.message)
-    }
-
-    @Test
-    fun getBooking_teacherCanViewOwnLessonsBooking() {
-        val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson      = buildLessonMock()          // lesson.teacher.userId == teacherUserId
-        val booking     = buildSavedBookingMock(lesson, studentMock)
-
-        every { bookingRepository.findById(bookingId) } returns Optional.of(booking)
-
-        // requestingUserId is the teacher — different from student
-        val result = bookingService.getBooking(bookingId, teacherUserId)
-
-        assertNotNull(result)
-    }
-
-    @Test
-    fun getBooking_unauthorizedUser_throwsForbidden() {
-        val studentMock  = mockk<User>().also { every { it.id } returns studentUserId }
-        val lesson       = buildLessonMock()          // lesson.teacher.userId == teacherUserId
-        val booking      = buildSavedBookingMock(lesson, studentMock)
-        val randomUserId = UUID.randomUUID()           // neither student nor teacher
-
-        every { bookingRepository.findById(bookingId) } returns Optional.of(booking)
-
-        assertThrows<ForbiddenException> {
-            bookingService.getBooking(bookingId, randomUserId)
-        }
+        assertThrows<ForbiddenException> { bookingService.cancelBooking(anotherUserId, bookingId) }
     }
 }

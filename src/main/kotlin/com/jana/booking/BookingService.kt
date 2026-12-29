@@ -160,9 +160,7 @@ class BookingService(
 
         eventPublisher.publishEvent(BookingCancelledEvent(booking))
 
-        // PESSIMISTIC_WRITE lock for safe decrement
-        val lesson = lessonRepository.findByIdForUpdate(booking.lesson.id!!)
-            .orElseThrow { NotFoundException("Lesson not found") }
+        val lesson = booking.lesson
         lesson.enrolledCount = maxOf(0, lesson.enrolledCount - 1)
         lessonRepository.save(lesson)
 
@@ -173,18 +171,12 @@ class BookingService(
             )
             val currentSub = activeSubs.firstOrNull()
             if (currentSub != null) {
-                val lockedSub = studentSubscriptionRepository.findByIdForUpdate(currentSub.id!!)
-                    .orElse(null)
-                if (lockedSub != null) {
-                    lockedSub.remainingCredits = minOf(
-                        lockedSub.remainingCredits + 1,
-                        lockedSub.plan.lessonCredits
-                    )
-                    studentSubscriptionRepository.save(lockedSub)
-                }
+                currentSub.remainingCredits = minOf(
+                    currentSub.remainingCredits + 1,
+                    currentSub.plan.lessonCredits
+                )
+                studentSubscriptionRepository.save(currentSub)
             }
-            // If no active subscription exists at cancellation time, credit is not refunded
-            // (subscription may have expired; this is by design).
         }
 
         return booking.toResponse()
