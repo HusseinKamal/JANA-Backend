@@ -86,17 +86,18 @@ class LessonServiceTest {
         every { zoomMeetingRepository.findByLessonId(any()) }      returns Optional.empty()
 
         lessonService = LessonService(
-            lessonRepository         = lessonRepository,
-            teacherRepository        = teacherRepository,
-            subjectRepository        = subjectRepository,
-            availabilityRepository   = availabilityRepository,
-            exceptionRepository      = exceptionRepository,
-            teacherSubjectRepository = teacherSubjectRepository,
-            bookingRepository        = bookingRepository,
-            zoomMeetingService       = zoomMeetingService,
-            zoomMeetingRepository    = zoomMeetingRepository,
-            eventPublisher           = eventPublisher,
-            auditLogService          = auditLogService
+            lessonRepository             = lessonRepository,
+            teacherRepository            = teacherRepository,
+            subjectRepository            = subjectRepository,
+            availabilityRepository       = availabilityRepository,
+            exceptionRepository          = exceptionRepository,
+            teacherSubjectRepository     = teacherSubjectRepository,
+            bookingRepository            = bookingRepository,
+            studentSubscriptionRepository = mockk(relaxed = true),
+            zoomMeetingService           = zoomMeetingService,
+            zoomMeetingRepository        = zoomMeetingRepository,
+            eventPublisher               = eventPublisher,
+            auditLogService              = auditLogService
         )
     }
 
@@ -153,6 +154,7 @@ class LessonServiceTest {
             every { lesson.currency }     returns "EGP"
             every { lesson.capacity }     returns 5
             every { lesson.enrolledCount } returns 0
+            every { lesson.enrolledCount = any() } answers {}
             every { lesson.lessonType }   returns LessonType.ONE_TO_ONE
             every { lesson.createdAt }    returns Instant.now()
             // Mutable status backed by holder[]

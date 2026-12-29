@@ -4,6 +4,7 @@ import com.jana.audit.AuditAction
 import com.jana.audit.AuditLogService
 import com.jana.booking.BookingRepository
 import com.jana.booking.BookingStatus
+import com.jana.booking.PaymentStatus
 import com.jana.common.BadRequestException
 import com.jana.common.ConflictException
 import com.jana.common.ForbiddenException
@@ -13,6 +14,7 @@ import com.jana.notification.LessonCompletedEvent
 import com.jana.notification.LessonStartedEvent
 import com.jana.subject.SubjectRepository
 import com.jana.subject.SubjectStatus
+import com.jana.subscription.StudentSubscriptionRepository
 import com.jana.teacher.TeacherApprovalStatus
 import com.jana.teacher.TeacherAvailabilityExceptionRepository
 import com.jana.teacher.TeacherAvailabilityRepository
@@ -40,6 +42,7 @@ class LessonService(
     private val exceptionRepository: TeacherAvailabilityExceptionRepository,
     private val teacherSubjectRepository: TeacherSubjectRepository,
     private val bookingRepository: BookingRepository,
+    private val studentSubscriptionRepository: StudentSubscriptionRepository,
     private val zoomMeetingService: ZoomMeetingService,
     private val zoomMeetingRepository: ZoomMeetingRepository,
     private val eventPublisher: ApplicationEventPublisher,
@@ -239,6 +242,7 @@ class LessonService(
             throw BadRequestException("Cannot cancel a lesson that is already LIVE, COMPLETED, or CANCELLED")
 
         lesson.status = LessonStatus.CANCELLED
+        lesson.enrolledCount = 0
         lessonRepository.save(lesson)
 
         auditLogService.record(
@@ -248,7 +252,7 @@ class LessonService(
             entityId   = lessonId.toString()
         )
 
-        // Query once: collect the confirmed list, derive student IDs, then cascade-cancel.
+        // Query once: collect the confirmed list, derive student IDs, then cascade-cancel & refund credits.
         // Session is still open in this @Transactional method, so LAZY booking.student is accessible.
         val confirmedBookings = bookingRepository.findAllByLessonIdAndStatus(lessonId, BookingStatus.CONFIRMED)
         val affectedStudentIds = confirmedBookings.map { it.student.id!! }
@@ -256,6 +260,21 @@ class LessonService(
         confirmedBookings.forEach { booking ->
             booking.status      = BookingStatus.CANCELLED
             booking.cancelledAt = now
+
+            // Return credits to student if lesson was paid via subscription credits
+            if (booking.paymentStatus == PaymentStatus.PAID) {
+                val activeSubs = studentSubscriptionRepository.findActiveByStudentId(
+                    booking.student.id!!, now
+                )
+                val currentSub = activeSubs.firstOrNull()
+                if (currentSub != null) {
+                    currentSub.remainingCredits = minOf(
+                        currentSub.remainingCredits + 1,
+                        currentSub.plan.lessonCredits
+                    )
+                    studentSubscriptionRepository.save(currentSub)
+                }
+            }
         }
         bookingRepository.saveAll(confirmedBookings)
 
