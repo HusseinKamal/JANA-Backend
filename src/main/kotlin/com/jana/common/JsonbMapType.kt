@@ -11,10 +11,7 @@ import java.sql.Types
 
 /**
  * Hibernate custom type that maps Kotlin Map<String,Any> / List<Any>
- * to a PostgreSQL TEXT column storing JSON.
- * Uses TEXT (not JSONB type OID) so it works without hypersistence-utils.
- * If you later want the real jsonb PostgreSQL type, swap `Types.VARCHAR`
- * for `Types.OTHER` and set columnDefinition="jsonb" on the column.
+ * to a PostgreSQL JSONB column storing JSON data.
  */
 class JsonbMapType : JsonbUserType<Map<*, *>>(Map::class.java)
 class JsonbListType : JsonbUserType<List<*>>(List::class.java)
@@ -24,7 +21,7 @@ open class JsonbUserType<T : Any>(private val clazz: Class<T>) : UserType<T> {
 
     private val mapper = ObjectMapper().apply { registerKotlinModule() }
 
-    override fun getSqlType(): Int = Types.VARCHAR   // stored as TEXT, cast to jsonb in PG
+    override fun getSqlType(): Int = Types.OTHER
 
     override fun returnedClass(): Class<T> = clazz
 
@@ -47,8 +44,11 @@ open class JsonbUserType<T : Any>(private val clazz: Class<T>) : UserType<T> {
         index: Int,
         owner: SharedSessionContractImplementor
     ) {
-        if (value == null) st.setNull(index, Types.VARCHAR)
-        else st.setObject(index, mapper.writeValueAsString(value), Types.OTHER)
+        if (value == null) {
+            st.setNull(index, Types.OTHER)
+        } else {
+            st.setObject(index, mapper.writeValueAsString(value), Types.OTHER)
+        }
     }
 
     override fun deepCopy(value: T?): T? {
