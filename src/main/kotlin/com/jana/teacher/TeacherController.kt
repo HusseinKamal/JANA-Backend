@@ -4,6 +4,9 @@ import com.jana.booking.BookingService
 import com.jana.booking.StudentSummaryResponse
 import com.jana.lesson.LessonService
 import com.jana.lesson.LessonSummaryResponse
+import com.jana.messaging.MessageDto
+import com.jana.messaging.MessagingService
+import com.jana.messaging.SendMessageRequest
 import com.jana.subject.SubjectResponse
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
@@ -37,6 +40,7 @@ class TeacherController(
     private val teacherService: TeacherService,
     private val lessonService: LessonService,
     private val bookingService: BookingService,
+    private val messagingService: MessagingService,
     private val teacherIdResolver: TeacherIdResolver
 ) {
 
@@ -71,12 +75,42 @@ class TeacherController(
             )
         )
 
-    @Operation(summary = "Get a public teacher profile by profile ID")
+    @Operation(summary = "Get a public teacher profile by profile ID or code")
     @GetMapping("/{id}")
     fun getPublicProfile(
         @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable id: String
     ): ResponseEntity<TeacherPublicResponse> =
         ResponseEntity.ok(teacherService.getPublicProfile(teacherIdResolver.resolve(id)))
+
+    @Operation(summary = "Get message history with a teacher by teacher ID or code")
+    @GetMapping("/{id}/messages")
+    fun getTeacherMessages(
+        auth: Authentication,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable id: String,
+        @RequestParam(defaultValue = "0") page: Int,
+        @RequestParam(defaultValue = "50") size: Int
+    ): ResponseEntity<Page<MessageDto>> {
+        val teacherProfileId = teacherIdResolver.resolve(id)
+        return ResponseEntity.ok(
+            messagingService.getMessages(
+                auth.userId(),
+                teacherProfileId,
+                PageRequest.of(page, size, Sort.by("createdAt").descending())
+            )
+        )
+    }
+
+    @Operation(summary = "Send a message to a teacher by teacher ID or code")
+    @PostMapping("/{id}/messages")
+    fun sendMessageToTeacher(
+        auth: Authentication,
+        @Parameter(description = "Teacher UUID or 4-character teacher code") @PathVariable id: String,
+        @RequestBody request: SendMessageRequest
+    ): ResponseEntity<MessageDto> {
+        val teacherProfileId = teacherIdResolver.resolve(id)
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(messagingService.sendMessage(auth.userId(), teacherProfileId, request.content))
+    }
 
     @Operation(summary = "Get the authenticated teacher's subjects")
     @GetMapping("/me/subjects")

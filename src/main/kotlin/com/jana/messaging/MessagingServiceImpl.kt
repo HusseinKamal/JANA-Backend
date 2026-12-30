@@ -4,6 +4,7 @@ import com.jana.auth.UserRepository
 import com.jana.auth.UserRole
 import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
+import com.jana.student.StudentProfile
 import com.jana.student.StudentRepository
 import com.jana.teacher.TeacherRepository
 import org.springframework.data.domain.Page
@@ -46,7 +47,7 @@ class MessagingServiceImpl(
         val teacher = teacherRepository.findByUserId(teacherUser.id!!)
             .orElseThrow { NotFoundException("Teacher profile not found") }
         val student = studentRepository.findByUserId(studentUser.id!!)
-            .orElseThrow { NotFoundException("Student profile not found") }
+            .orElseGet { studentRepository.save(StudentProfile(user = studentUser)) }
 
         val existing = conversationRepository.findByTeacherIdAndStudentId(teacher.id!!, student.id!!)
         if (existing.isPresent) {
@@ -107,7 +108,7 @@ class MessagingServiceImpl(
         messageRepository.markAllReadInConversation(conversation.id!!, callerUserId)
     }
 
-    // ── Private helpers ───────────────────────────────────────────────────────
+    // ── Private helpers ────────────────(Auto-create conversation if missing)─────
 
     private fun resolveConversation(callerUserId: UUID, id: UUID): Conversation {
         // 1. Try finding by conversation primary key ID directly
@@ -118,43 +119,48 @@ class MessagingServiceImpl(
             return conv
         }
 
-        // 2. Try as teacherProfileId or otherUserId
+        // 2. Try as teacherProfileId
         val caller = userRepository.findById(callerUserId)
             .orElseThrow { NotFoundException("User not found") }
 
         val teacherProfileOpt = teacherRepository.findById(id)
         if (teacherProfileOpt.isPresent && caller.role == UserRole.STUDENT) {
             val teacher = teacherProfileOpt.get()
-            val student = studentRepository.findByUserId(callerUserId).orElse(null)
-            if (student != null) {
-                val conv = conversationRepository.findByTeacherIdAndStudentId(teacher.id!!, student.id!!)
-                if (conv.isPresent) {
-                    return conv.get()
-                }
+            val student = studentRepository.findByUserId(callerUserId).orElseGet {
+                studentRepository.save(StudentProfile(user = caller))
+            }
+            val existing = conversationRepository.findByTeacherIdAndStudentId(teacher.id!!, student.id!!)
+            return if (existing.isPresent) {
+                existing.get()
+            } else {
+                conversationRepository.save(Conversation(teacher = teacher, student = student))
             }
         }
 
+        // 3. Try as otherUserId (User ID)
         val otherUserOpt = userRepository.findById(id)
         if (otherUserOpt.isPresent) {
             val other = otherUserOpt.get()
             val (teacherUser, studentUser) = when {
                 caller.role == UserRole.TEACHER && other.role == UserRole.STUDENT -> Pair(caller, other)
                 caller.role == UserRole.STUDENT && other.role == UserRole.TEACHER -> Pair(other, caller)
-                else -> null
-            } ?: throw NotFoundException("Conversation not found for ID $id")
+                else -> throw ForbiddenException("Conversations are only between teachers and students")
+            }
 
-            val teacher = teacherRepository.findByUserId(teacherUser.id!!).orElse(null)
-            val student = studentRepository.findByUserId(studentUser.id!!).orElse(null)
+            val teacher = teacherRepository.findByUserId(teacherUser.id!!)
+                .orElseThrow { NotFoundException("Teacher profile not found") }
+            val student = studentRepository.findByUserId(studentUser.id!!)
+                .orElseGet { studentRepository.save(StudentProfile(user = studentUser)) }
 
-            if (teacher != null && student != null) {
-                val conv = conversationRepository.findByTeacherIdAndStudentId(teacher.id!!, student.id!!)
-                if (conv.isPresent) {
-                    return conv.get()
-                }
+            val existing = conversationRepository.findByTeacherIdAndStudentId(teacher.id!!, student.id!!)
+            return if (existing.isPresent) {
+                existing.get()
+            } else {
+                conversationRepository.save(Conversation(teacher = teacher, student = student))
             }
         }
 
-        throw NotFoundException("Conversation not found with ID $id")
+        throw NotFoundException("Conversation not found for ID $id")
     }
 
     private fun assertParticipant(userId: UUID, conversation: Conversation) {
