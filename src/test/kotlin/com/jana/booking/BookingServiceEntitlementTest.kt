@@ -240,9 +240,12 @@ class BookingServiceEntitlementTest {
         val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
 
         val enrolledHolder    = arrayOf(1)
+        val statusHolder      = arrayOf(LessonStatus.SCHEDULED)
         val bookingLessonMock = mockk<Lesson>().also { l ->
             every { l.id }                     returns lessonId
-            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.status }                 answers { statusHolder[0] }
+            every { l.status = any() }         answers { statusHolder[0] = firstArg() }
+            every { l.lessonType }             returns LessonType.ONE_TO_ONE
             every { l.enrolledCount }          answers { enrolledHolder[0] }
             every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }
@@ -286,9 +289,12 @@ class BookingServiceEntitlementTest {
         val studentMock = mockk<User>().also { every { it.id } returns studentUserId }
 
         val enrolledHolder    = arrayOf(1)
+        val statusHolder      = arrayOf(LessonStatus.SCHEDULED)
         val bookingLessonMock = mockk<Lesson>().also { l ->
             every { l.id }                     returns lessonId
-            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.status }                 answers { statusHolder[0] }
+            every { l.status = any() }         answers { statusHolder[0] = firstArg() }
+            every { l.lessonType }             returns LessonType.ONE_TO_ONE
             every { l.enrolledCount }          answers { enrolledHolder[0] }
             every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }

@@ -9,6 +9,7 @@ import com.jana.common.ForbiddenException
 import com.jana.common.NotFoundException
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
+import com.jana.lesson.LessonType
 import com.jana.notification.BookingCancelledEvent
 import com.jana.notification.BookingConfirmedEvent
 import com.jana.student.StudentRepository
@@ -162,6 +163,9 @@ class BookingService(
 
         val lesson = booking.lesson
         lesson.enrolledCount = maxOf(0, lesson.enrolledCount - 1)
+        if (lesson.lessonType == LessonType.ONE_TO_ONE) {
+            lesson.status = LessonStatus.CANCELLED
+        }
         lessonRepository.save(lesson)
 
         // ── Credit refund on cancellation ─────────────────────────────────────

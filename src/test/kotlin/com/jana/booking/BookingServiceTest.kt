@@ -10,6 +10,7 @@ import com.jana.common.NotFoundException
 import com.jana.lesson.Lesson
 import com.jana.lesson.LessonRepository
 import com.jana.lesson.LessonStatus
+import com.jana.lesson.LessonType
 import com.jana.notification.BookingConfirmedEvent
 import com.jana.student.StudentRepository
 import com.jana.subject.Subject
@@ -220,9 +221,12 @@ class BookingServiceTest {
     fun cancelBooking_success_decrementsEnrolledCount() {
         val studentMock       = mockk<User>().also { every { it.id } returns studentUserId }
         val enrolledHolder    = arrayOf(1)
+        val statusHolder      = arrayOf(LessonStatus.SCHEDULED)
         val bookingLessonMock = mockk<Lesson>().also { l ->
             every { l.id }                     returns lessonId
-            every { l.status }                 returns LessonStatus.SCHEDULED
+            every { l.status }                 answers { statusHolder[0] }
+            every { l.status = any() }         answers { statusHolder[0] = firstArg() }
+            every { l.lessonType }             returns LessonType.ONE_TO_ONE
             every { l.enrolledCount }          answers { enrolledHolder[0] }
             every { l.enrolledCount = any() }  answers { enrolledHolder[0] = firstArg() }
         }
